@@ -35,5 +35,5 @@ Not scheduled. Pick items up deliberately; each needs its own change.
 ## Future (unauthorised)
 
 - Hosted sync: plan in `.ai-plans/sync-engine.md` (Cloudflare Worker + D1,
-  row-level HLC). `docs/SYNC_ENGINE_PLAN.md` (PowerSync) is superseded; the
-  spike is removed. Nothing is built yet.
+  row-level HLC). Built and released on the web; BudgieMac go-live is S-080
+  in `../budgie-mac/docs/STORIES.md`.

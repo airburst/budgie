@@ -1,7 +1,7 @@
 # Budgie Sync Engine Plan
 
 Status: draft, revised 2026-11-22 after a review of both repos. Supersedes the
-PowerSync recommendation in `docs/SYNC_ENGINE_PLAN.md`.
+earlier PowerSync recommendation (`docs/SYNC_ENGINE_PLAN.md`, now deleted).
 
 Clients: **BudgieMac** (`../budgie-mac`, SwiftUI + SwiftData, the daily driver)
 and the **web PWA** on mobile. The Electron app is frozen and gets no sync.
@@ -437,8 +437,7 @@ once they were finished, see git history).
 7. BudgieMac: change-tracking spike, model changes, engine, lifecycle, UI.
 8. Go live: BudgieMac runs Start sync as the first device; the phone PWA
    joins.
-9. Docs and cleanup: update `docs/ARCHITECTURE.md`, mark
-   `docs/SYNC_ENGINE_PLAN.md` superseded, update `CLAUDE.md` rules that only
+9. Docs and cleanup: update `docs/ARCHITECTURE.md`, update `CLAUDE.md` rules that only
    served Electron, add a `minor` changeset.
 10. Run on own devices for a few weeks before giving tokens to users 2 and 3.
 
