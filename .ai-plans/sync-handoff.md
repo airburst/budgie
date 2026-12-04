@@ -1,4 +1,4 @@
-# Sync engine: handoff (2026-12-04)
+# Sync engine: handoff (2026-12-04, after BudgieMac S-079)
 
 ## Where things stand
 
@@ -98,17 +98,96 @@ on both devices. Pushes caught by the tail: 2 to 9 ms CPU (median 4), no
 errors. The Mac's export still lists about 2,700 deleted rows: its own data
 that Join replaced, kept locally and never sent.
 
-## Next
+## BudgieMac sync (M10, done up to S-079 on 2026-12-04)
 
-1. **BudgieMac sync:** the first sync on production is to be Started from
-   BudgieMac, then the phone joins. That needs the Swift engine: milestone
-   M10, stories S-066 to S-080 in `../budgie-mac/docs/STORIES.md`, starting
-   with the change-tracking spike (S-066).
-2. **Go live (S-080):** add the production user
-   (`bun run add-user <name> --remote`; invites expire after 7 days, so not
-   before the Mac is ready), set the `VITE_SYNC_SERVER_URL` repository
-   variable to the production Worker's address and cut a release. Devices
-   synced to staging will need to connect again with a production code.
+The Swift engine is in `../budgie-mac` (milestone M10, stories S-066 to S-080
+in `docs/STORIES.md`; each story's Status line has notes for later ones).
+S-066 to S-079 are done, committed and pushed; `budgie-mac` `main` is at
+`8ac2539`, working tree clean. 269 unit tests and all 136 self-test checks
+pass, and the build has no warnings.
+
+| Story | Commit    | What                                                                                                        |
+| ----- | --------- | ----------------------------------------------------------------------------------------------------------- |
+| S-074 | `3769995` | Start Sync uploads this Mac's budget to an empty cloud                                                      |
+| S-075 | `759370f` | Join replaces this Mac's budget with the cloud's                                                            |
+| S-076 | `b2ec931` | Syncs by itself (`SyncScheduler`), Sync Now (⌃⌘S), the status item, notices                                 |
+| S-077 | `6f8c0bf` | Devices list, Remove…, Sign Out…, Add a Device… (code sheet with Copy and expiry)                           |
+| S-078 | `ae33708` | Stop Syncing / Turn Sync Back On, Sign Out (offline: "this Mac only"), Delete Cloud Data, Set Up Again      |
+| S-079 | `8ac2539` | Restore a backup / Import Budgie Data while synced: confirm, check every row, sync, then replace everywhere |
+
+Code: `Sources/BudgieMacKit/Sync*.swift` (kit) and the app's
+`SyncSettings.swift` / `SyncStatusViews.swift`; tests are
+`Tests/BudgieMacKitTests/Sync*Tests.swift` (the engine runs against an
+in-memory `FakeSyncServer`; the shared contract fixtures all run).
+
+Differences from the web app, on purpose:
+
+- Stop Syncing keeps recording edits (`SyncState.stopped`, `enabled` stays
+  on), so changes made while stopped are sent when sync is turned back on.
+- Delete Cloud Data records the same state as another device's
+  `data_reset`; Set Up Again clears the cursor and leads to Start or Join.
+- Restore and Import check the file in an in-memory store first, sync, then
+  replace (a delete and re-insert of the same id becomes an edit with a new
+  clock, so the file wins everywhere).
+
+**Not yet done:** the Swift engine has never talked to the real server
+beyond S-070's live checks. There is no signing identity on the Mac, and
+`build.sh` refuses ad-hoc signing once sync is on (an ad-hoc signature
+changes every build, so the keychain would stop handing over the sync
+token). The installed `~/Applications/BudgieMac.app` is the S-079 build,
+ad-hoc signed, with no sync server.
+
+BudgieMac working notes (its `CLAUDE.md` has the full list):
+
+- Never test against the real store in
+  `~/Library/Application Support/BudgieMac/`; snapshots, seed data and the
+  self-test run with `APP_STORE` in /tmp.
+- Tests: `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test --scratch-path ~/Library/Developer/BudgieMac/test-build`.
+- Self-test: `./build.sh --out <scratch dir>` then `tools/selftest.sh <app>`.
+  Snapshots: `./build.sh` (installs), then
+  `APP_SNAPSHOT_PAGES=settings tools/snap.sh`, then `tools/grid-lint.sh` and
+  `swift tools/check-layout.swift /tmp/BudgieMac-shots/*-layout.json`. Look
+  at light and dark. The user declined launching scratch builds directly.
+- If `build.sh` says "binary is older than …", delete
+  `~/Library/Developer/BudgieMac/build/release/BudgieMac`.
+- Every story with logic adds a `SelfTest.swift` check; every word on screen
+  comes from `docs/GLOSSARY.md`.
+- NSAlert snapshots come out blank (known).
+
+## Next: S-080 go live
+
+Needs the user at each marked step; don't do production steps or releases
+without their go-ahead, and never print tokens or codes.
+
+1. **User:** `cd ~/dev/budgie-mac && tools/make-signing-identity.sh` once
+   ("BudgieMac Local Signing" in the login keychain).
+2. **Recommended rehearsal on staging** (store in /tmp, never the real
+   budget). **User** makes an invite:
+   `bun run new-invite staging-test --remote --env staging` (or a fresh
+   user). Then build with
+   `SYNC_SERVER_URL=https://budgie-sync-staging.mark-fairhurst.workers.dev`,
+   Start or Join, and check an edit each way against the phone. Note
+   `staging-test` already holds real data with two devices.
+3. **Go live:**
+   - **User** backs up in BudgieMac.
+   - Build and install with
+     `SYNC_SERVER_URL=https://budgie-sync.mark-fairhurst.workers.dev ./build.sh`.
+   - **User** runs `bun run add-user <name> --remote` in `sync-server/`
+     (invites expire after 7 days: do it on the day), connects in
+     Settings > Sync with the code, and Starts.
+   - Set the `VITE_SYNC_SERVER_URL` repository variable to the production
+     address and cut a web release (**user approves**; see
+     `docs/RELEASE_RUNBOOK.md`).
+   - **User**: the phone signs out of staging, connects with a code from the
+     Mac's Add a Device…, and Joins.
+   - Compare a Budgie data file exported from each side; check an edit each
+     way shows within a sync. Then mark S-080 done in `STORIES.md`.
+
+Also pending:
+
+- The first unsealed staging snapshot (see "Still to check" above).
+- After M10, the user asked for an explanation of how builds are signed, how
+  users are kept apart on the server, and how a device identity is created.
 
 Useful commands, all from `sync-server/`:
 
@@ -129,7 +208,8 @@ the free-plan test): treat its CPU figures as a sample and count rows in D1.
   secrets; decided 2026-12-04). Never put secrets or `DEV_MODE` in it. After
   `bun run version`, still add only `package.json`, `CHANGELOG.md` and
   `.changeset`.
-- Commit and push only when asked.
+- Commit and push only when asked. Exception: the user said to commit, push
+  and carry on through the BudgieMac M10 stories without asking.
 - Use `workers.dev`; do not move the domain's DNS to Cloudflare. Keep the EU
   jurisdiction.
 - Never run prettier on `.ai-plans/sync-stories.md`.
