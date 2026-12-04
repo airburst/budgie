@@ -4,6 +4,7 @@ import { InvalidOutgoingEnvelopeError } from "@/services/sync/errors";
 import {
   describeImportError,
   describeSyncFailure,
+  describeSyncOutcome,
   syncIndicator,
   syncNoticeNeedsAction,
   syncNoticeText,
@@ -96,6 +97,37 @@ describe("sync notices and import errors", () => {
     expect(describeImportError(error)).toContain("payees, row abc");
     expect(describeImportError(new Error("Invalid checksum"))).toBe(
       "Invalid checksum",
+    );
+  });
+});
+
+describe("describeSyncOutcome", () => {
+  it("is null when the cycle went through", () => {
+    expect(describeSyncOutcome(status({ state: "synced" }))).toBeNull();
+    expect(describeSyncOutcome(status({ state: "pending" }))).toBeNull();
+  });
+
+  it("explains a cycle that ran but failed", () => {
+    expect(describeSyncOutcome(status({ state: "offline" }))).toMatch(
+      /could not reach the sync server/,
+    );
+    expect(
+      describeSyncOutcome(
+        status({
+          state: "error",
+          lastError: {
+            code: "server_error",
+            message: "Server answered 500",
+            at: "2026-03-07 00:00:00",
+          },
+        }),
+      ),
+    ).toBe("Sync failed: Server answered 500");
+    expect(describeSyncOutcome(status({ state: "error" }))).toBe(
+      "Sync failed. Please try again.",
+    );
+    expect(describeSyncOutcome(status({ state: "clock_ahead" }))).toBe(
+      syncNoticeText("clock_ahead", null),
     );
   });
 });
