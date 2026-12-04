@@ -21,8 +21,13 @@
   `staging-test` holds **real data** (1,545 live rows, no deleted rows) with
   **two active devices** ("Iphone" Started, the Mac joined) from the v1.1.7
   test; no invite codes are unused.
-- Production (`budgie-sync`) has not been created. No workflow deploys the
-  sync server; deploys are by hand from `sync-server/`.
+- **Production** was created on 2026-12-04 and deployed from `8d3ed86`:
+  `https://budgie-sync.mark-fairhurst.workers.dev`, D1 `budgie-sync` and R2
+  `budgie-sync-snapshots`, both EU, cron `0 3 * * *`. Checked: health 200,
+  dev admin route 404, a bad code 400, CORS only for
+  `https://budget.fairhursts.net`. It has no users yet, and nothing points at
+  it. No workflow deploys the sync server; deploys are by hand from
+  `sync-server/`. Wrangler commands without `--env` act on production.
 - CI skips Web Platform (and the Web Deploy PR build) for changes that only
   touch Markdown, `docs/`, `.ai-plans/` or `.changeset/`. `v*` tags always run
   every check before the production deploy.
@@ -95,10 +100,13 @@ that Join replaced, kept locally and never sent.
 
 ## Next
 
-1. **Create production:** `wrangler d1 create budgie-sync --jurisdiction eu`,
-   the R2 bucket `budgie-sync-snapshots` (EU), apply migrations, deploy. Put the
-   real `database_id` in `wrangler.jsonc` locally only (see the rules below).
-2. **Point the app at production:** set the `VITE_SYNC_SERVER_URL` repository
+1. **BudgieMac sync:** the first sync on production is to be Started from
+   BudgieMac, then the phone joins. That needs the Swift engine: milestone
+   M10, stories S-066 to S-080 in `../budgie-mac/docs/STORIES.md`, starting
+   with the change-tracking spike (S-066).
+2. **Go live (S-080):** add the production user
+   (`bun run add-user <name> --remote`; invites expire after 7 days, so not
+   before the Mac is ready), set the `VITE_SYNC_SERVER_URL` repository
    variable to the production Worker's address and cut a release. Devices
    synced to staging will need to connect again with a production code.
 
@@ -117,12 +125,10 @@ the free-plan test): treat its CPU figures as a sample and count rows in D1.
 
 ## Rules to keep
 
-- `sync-server/wrangler.jsonc` has an uncommitted local edit holding the real
-  staging `database_id`. It is needed for staging commands and must never be
-  committed. It slipped into the v1.1.0 bump commit once (caught before the
-  push): after `bun run version`, add only `package.json`, `CHANGELOG.md` and
-  `.changeset`, never `git add -A` or `git commit -a`. Stash it before
-  switching branches.
+- `sync-server/wrangler.jsonc` is committed with the real D1 ids (not
+  secrets; decided 2026-12-04). Never put secrets or `DEV_MODE` in it. After
+  `bun run version`, still add only `package.json`, `CHANGELOG.md` and
+  `.changeset`.
 - Commit and push only when asked.
 - Use `workers.dev`; do not move the domain's DNS to Cloudflare. Keep the EU
   jurisdiction.

@@ -13,8 +13,9 @@ Budgie's sync server: one Cloudflare Worker, one D1 database, one R2 bucket
 - `scripts/` thin admin CLIs over the logic in `src/`.
 - `test/` Vitest tests, run by the root `bun run test`.
 - `wrangler.jsonc` deployed config (D1 and R2 in the EU, `workers_dev`, Worker
-  names `budgie-sync` and `budgie-sync-staging`). The D1 ids are placeholders;
-  put real ones in only on the machine that deploys, never in git.
+  names `budgie-sync` and `budgie-sync-staging`), with the real D1 ids. An id
+  is not a secret: using the database needs the Cloudflare account's
+  credentials. Secrets (API tokens, device tokens, codes) never go in it.
 - `wrangler.local.jsonc` the same bindings without `jurisdiction` and
   `workers_dev`, which celld refuses.
 - `src/version.ts` holds the contract version; it must match
@@ -133,19 +134,29 @@ Values live in `src/rate-limit.ts`:
 
 ## Deploy checklist (SY-021)
 
-- Create the D1 database and R2 bucket in the EU jurisdiction, put the real
-  ids only in a local copy of `wrangler.jsonc`.
+- Create the D1 database and R2 bucket in the EU jurisdiction and put the
+  database id in `wrangler.jsonc`.
 - Apply `migrations/` with `wrangler d1 migrations apply`.
 - Confirm `DEV_MODE` is not set. After deploying staging, verify
   `POST /dev/admin/add-user` returns `404 not_found` and that `/v1/health` is
   `200`.
 
+## Production (deployed 2026-12-04)
+
+`https://budgie-sync.mark-fairhurst.workers.dev`, D1 `budgie-sync` and R2
+`budgie-sync-snapshots`, both EU. Wrangler commands without `--env` act on
+production.
+
+```
+bunx wrangler d1 migrations apply budgie-sync --remote
+bunx wrangler deploy
+bun run add-user <name> --remote
+```
+
 ## Staging (deployed 2026-11-22)
 
 `https://budgie-sync-staging.mark-fairhurst.workers.dev`, D1
-`budgie-sync-staging` and R2 `budgie-sync-snapshots-staging`, both EU. The
-database id lives only in the maintainer's local `wrangler.jsonc`
-(`wrangler d1 list` shows it).
+`budgie-sync-staging` and R2 `budgie-sync-snapshots-staging`, both EU.
 
 ```
 bunx wrangler d1 migrations apply budgie-sync-staging --remote --env staging
@@ -162,16 +173,16 @@ a few minutes to take effect.
 
 CPU per invocation, from `wrangler tail` (free plan, documented limit 10 ms):
 
-| Call                                   | CPU       |
-| -------------------------------------- | --------- |
-| health                                 | 0–1 ms    |
-| sync, nothing to send or fetch         | 2–5 ms    |
-| sync, pull one page of 500 rows        | 1–8 ms    |
-| sync, push 100 rows                    | 13 ms     |
-| sync, push 500 rows                    | 11–42 ms  |
-| snapshot, 2 rows                       | 8 ms      |
-| snapshot, 1,100 rows                   | 13–33 ms  |
-| snapshot, 20,100 rows (8 MB package)   | 130–297 ms |
+| Call                                 | CPU        |
+| ------------------------------------ | ---------- |
+| health                               | 0–1 ms     |
+| sync, nothing to send or fetch       | 2–5 ms     |
+| sync, pull one page of 500 rows      | 1–8 ms     |
+| sync, push 100 rows                  | 13 ms      |
+| sync, push 500 rows                  | 11–42 ms   |
+| snapshot, 2 rows                     | 8 ms       |
+| snapshot, 1,100 rows                 | 13–33 ms   |
+| snapshot, 20,100 rows (8 MB package) | 130–297 ms |
 
 Every call finished with outcome `ok`: Cloudflare did not enforce the 10 ms
 limit on these runs. Do not rely on that. The figures above are from before

@@ -15,9 +15,8 @@
     {
       "binding": "DB",
       "database_name": "budgie-sync",
-      // PLACEHOLDER: replace with the id printed by `wrangler d1 create budgie-sync --jurisdiction eu`.
-      // Never commit a real id.
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      // Not a secret: using the database needs this Cloudflare account's credentials.
+      "database_id": "9dc8bc4c-9a9d-4fbc-808f-96904978ffe1",
       "migrations_dir": "migrations",
     },
   ],
@@ -32,15 +31,14 @@
     "staging": {
       "name": "budgie-sync-staging",
       "workers_dev": true,
-      // PLACEHOLDER: set to the staging web app origin. vars are not inherited.
+      // vars are not inherited from the top level.
       "vars": { "ALLOWED_ORIGIN": "https://budget.fairhursts.net" },
       "triggers": { "crons": ["0 3 * * *"] },
       "d1_databases": [
         {
           "binding": "DB",
           "database_name": "budgie-sync-staging",
-          // PLACEHOLDER: replace with the staging database id. Never commit a real id.
-          "database_id": "00000000-0000-0000-0000-000000000000",
+          "database_id": "21368538-d48a-425b-a7cb-cd90d1ed567e",
           "migrations_dir": "migrations",
         },
       ],
