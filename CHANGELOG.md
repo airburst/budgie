@@ -1,5 +1,11 @@
 # budgie
 
+## 1.1.7
+
+### Patch Changes
+
+- 3d89c28: Turning on sync, joining another device and "Sync now" show a progress panel: a spinner, a bar that fills as your budget uploads, and how many items have been sent or received.
+
 ## 1.1.6
 
 ### Patch Changes
