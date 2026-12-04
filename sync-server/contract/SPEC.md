@@ -1122,6 +1122,7 @@ first:
 
 ```json
 {
+  "lastSnapshotAt": "2026-11-22T03:00:04.000Z",
   "devices": [
     {
       "id": "9d2f4b61-0c3e-4a5d-8f7a-6b1c2d3e4f50",
@@ -1144,6 +1145,10 @@ first:
 - `lastSeenAt`: time of the device's last authenticated request, accurate to
   within an hour; `null` if it has made none since enrolling.
 - `current`: `true` for the device making the request.
+- `lastSnapshotAt`: when the server last wrote a daily snapshot of the
+  user's data (section 12), or `null` if none is held. A client can show it so
+  a failing snapshot job is noticed. Added after format 1 shipped; clients
+  must accept its absence.
 
 Errors: `401 bad_token`, `401 revoked`.
 
@@ -1349,7 +1354,14 @@ from statement 4.
 package, format 1, whose collections are the stored payloads grouped by
 `tables.json`'s `collection` name, with `pendingReconcileBalance` and
 `pendingReconcileDate` added as `null` to accounts, `preferences: {}`, a
-manifest and a checksum. Deleted rows are included with their `deletedAt`.
+manifest. Deleted rows are included with their `deletedAt`.
+
+The stored object is the package before sealing: `manifest.checksum` is `""`
+and payloads are the stored text, not re-serialised. Sealing (parse,
+`JSON.stringify`, SHA-256, fill in the checksum) happens when a snapshot is
+read (`get-snapshot`), not in the Worker, to keep the nightly job inside the
+free plan's CPU limit. Objects written before this change are already sealed;
+sealing them again gives the same text.
 
 ## 13. Choices made where the plan was silent
 

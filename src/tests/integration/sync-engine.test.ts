@@ -1,7 +1,13 @@
 // SY-026: one sync cycle, end to end, between several real client databases
 // and the in-process sync server (src/tests/helpers/sync-harness.ts).
 import { MissingReferenceError } from "@/services/portable-data";
-import { InvalidEnvelopeError } from "@/services/sync/errors";
+import type { SyncTransport } from "@/services/sync/engine";
+import {
+  InvalidEnvelopeError,
+  SyncHttpError,
+  SyncNetworkError,
+} from "@/services/sync/errors";
+import { PUSH_BATCH_ENVELOPES } from "@/services/sync/push";
 import {
   comparable,
   createSyncHarness,
@@ -442,14 +448,15 @@ describe("chunking and retries", () => {
     return account;
   };
 
-  it("pushes more than 500 rows in chunks of at most 500, in apply order", async () => {
+  it("pushes in chunks of PUSH_BATCH_ENVELOPES by default, in apply order", async () => {
     const { clients } = await setup();
     const [a, b] = clients as [SyncHarnessClient, SyncHarnessClient];
     await seed(a, 1100);
     const result = await a.sync();
     expect(result.pushed.transactions).toBe(1100);
     const sizes = a.requests.map((r) => r.push.length);
-    expect(sizes).toEqual([500, 500, 102]);
+    expect(PUSH_BATCH_ENVELOPES).toBe(50);
+    expect(sizes).toEqual([...Array<number>(22).fill(50), 2]);
     // Apply order: the account and its category go first.
     expect(a.requests[0]?.push.slice(0, 2).map((e) => e.tbl)).toEqual([
       "accounts",
@@ -486,8 +493,9 @@ describe("chunking and retries", () => {
       const [a, b] = clients as [SyncHarnessClient, SyncHarnessClient];
       await seed(a, 1100);
       a.failRequest(stage, { skip: 1 });
+      const big = { maxEnvelopesPerRequest: 500 };
 
-      await expect(a.sync()).rejects.toBeInstanceOf(HarnessNetworkError);
+      await expect(a.sync(big)).rejects.toBeInstanceOf(HarnessNetworkError);
       expect(await a.cursor()).toBe("0");
       const dirty = (await a.rows("transactions")).filter((r) => r.dirty);
       expect(dirty).toHaveLength(1100);
@@ -496,7 +504,7 @@ describe("chunking and retries", () => {
         .get() as { n: number };
       expect(storedAfterFailure.n).toBe(stage === "after-server" ? 1000 : 500);
 
-      const retry = await a.sync();
+      const retry = await a.sync(big);
       expect(retry.pushed.transactions).toBe(1100);
       expect(retry.rejected.filter((r) => r.reason === "stale")).toHaveLength(
         storedAfterFailure.n,
@@ -510,6 +518,103 @@ describe("chunking and retries", () => {
       await expectConverged(a, b);
     });
   }
+
+  /**
+   * A transport that fails pushes larger than `limit`, as the Worker does
+   * when a request goes over its CPU limit. `stored` lets the server store
+   * the rows first (the limit hit after the write).
+   */
+  const overloaded = (
+    a: SyncHarnessClient,
+    limit: number,
+    error: () => Error,
+    stored = false,
+    tried: number[] = [],
+  ): SyncTransport => {
+    const inner = a.deps().transport;
+    return async (request, auth) => {
+      tried.push(request.push.length);
+      if (request.push.length <= limit) return inner(request, auth);
+      if (stored) await inner(request, auth);
+      throw error();
+    };
+  };
+
+  for (const stored of [false, true]) {
+    it(`splits a push the server cannot finish and resends the halves (stored: ${String(stored)})`, async () => {
+      const { clients, server } = await setup();
+      const [a, b] = clients as [SyncHarnessClient, SyncHarnessClient];
+      await seed(a, 100);
+      const tried: number[] = [];
+      const transport = overloaded(
+        a,
+        20,
+        () => new SyncHttpError(503, "server_error"),
+        stored,
+        tried,
+      );
+      const result = await a.sync({ transport });
+      expect(result.pushed.transactions).toBe(100);
+      // 102 envelopes: 50, 50, 2; each 50 fails, then 25 fails, then 13 and 12 pass.
+      expect(tried).toEqual([
+        ...[50, 25, 13, 12, 25, 13, 12],
+        ...[50, 25, 13, 12, 25, 13, 12],
+        2,
+      ]);
+      expect(
+        server.db.prepare("SELECT COUNT(*) AS n FROM changes").get(),
+      ).toEqual({ n: 102 });
+      expect((await a.rows("transactions")).filter((r) => r.dirty)).toEqual([]);
+      await b.sync();
+      await expectConverged(a, b);
+    });
+  }
+
+  it("splits on a network error (the CPU-limit page has no CORS headers)", async () => {
+    const { clients } = await setup();
+    const [a, b] = clients as [SyncHarnessClient, SyncHarnessClient];
+    await seed(a, 30);
+    const transport = overloaded(
+      a,
+      10,
+      () => new SyncNetworkError("Failed to fetch"),
+    );
+    const result = await a.sync({ transport });
+    expect(result.pushed.transactions).toBe(30);
+    await b.sync();
+    await expectConverged(a, b);
+  });
+
+  it("gives up at the minimum size, and does not split timeouts or the daily limit", async () => {
+    const { clients } = await setup();
+    const [a] = clients as [SyncHarnessClient];
+    await seed(a, 30);
+    const cases: [Error, number[]][] = [
+      [new SyncHttpError(503, "server_error"), [32, 16, 8]],
+      [new SyncHttpError(503, "daily_limit"), [32]],
+      [
+        new SyncNetworkError("timed out", {
+          cause: Object.assign(new Error("timeout"), { name: "TimeoutError" }),
+        }),
+        [32],
+      ],
+    ];
+    for (const [error, sizes] of cases) {
+      const tried: number[] = [];
+      const transport: SyncTransport = (request) => {
+        tried.push(request.push.length);
+        return Promise.reject(error);
+      };
+      await expect(
+        a.sync({
+          transport,
+          maxEnvelopesPerRequest: 32,
+          minEnvelopesPerRequest: 8,
+        }),
+      ).rejects.toBe(error);
+      expect(tried).toEqual(sizes);
+    }
+  });
 
   it("a pull that fails after the server answered is fetched again", async () => {
     const { clients } = await setup({ pageSize: 10 });

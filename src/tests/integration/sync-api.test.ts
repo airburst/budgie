@@ -77,8 +77,8 @@ const makeDevice = (
     enrol: (request) => call("POST", "/v1/enrol", { body: request }, 201),
     createDeviceCode: (auth) =>
       call("POST", "/v1/devices/code", { token: auth.token, body: {} }, 201),
-    listDevices: async (auth) =>
-      (await call("GET", "/v1/devices", { token: auth.token }, 200)).devices,
+    listDevices: (auth) =>
+      call("GET", "/v1/devices", { token: auth.token }, 200),
     revokeDevice: async (auth, id) => {
       await call("DELETE", `/v1/devices/${id}`, { token: auth.token }, 204);
     },
@@ -225,8 +225,9 @@ describe("enrol and consent", () => {
       state: "disabled",
       supported: true,
     });
-    const devices = ok(await device.api.listSyncDevices()).devices;
-    expect(devices.map((d) => d.name)).toEqual(["Laptop"]);
+    const list = ok(await device.api.listSyncDevices());
+    expect(list.devices.map((d) => d.name)).toEqual(["Laptop"]);
+    expect(list.lastSnapshotAt).toBeNull();
   });
 
   it("a wrong code gives bad_code and changes nothing", async () => {

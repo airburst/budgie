@@ -7,10 +7,13 @@ import { snapshotKey, type SnapshotStore } from "./store";
 // package, format 1 (src/services/portable-data.ts), built from the stored
 // payloads.
 //
-// CPU: the free plan allows 10 ms per cron run and waiting on D1 or R2 is free,
-// so D1 builds each collection's JSON (json_group_array over the stored payload
-// text, in chunks to stay under D1's 2 MB value limit) and the Worker only
-// concatenates strings, parses once, stringifies once and hashes.
+// CPU: the free plan allows 10 ms per invocation and waiting on D1 or R2 is
+// free, so D1 builds each collection's JSON (json_group_array over the stored
+// payload text, in chunks to stay under D1's 2 MB value limit) and measures
+// it; the Worker only concatenates strings. The nightly job stores that text
+// unsealed (checksum ""): parsing, re-serialising and hashing several MB took
+// 130 to 300 ms on staging. `sealSnapshot` does that work when a snapshot is
+// read (get-snapshot), on the operator's machine.
 
 export const RETENTION_DAYS = 30;
 const CHUNK_ROWS = 300;
@@ -34,45 +37,45 @@ export const COLLECTIONS: readonly (readonly [string, string])[] = [
 const utcDate = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
 /**
- * The package text for one user, or null if the user has no rows.
- *
- * Checksum: portable-data.ts verifies SHA-256 of
- * JSON.stringify(JSON.parse(document)) with manifest.checksum set to "". The
- * stored payloads are client bytes and may not survive a parse and stringify
- * unchanged (`1.0`, `é` escapes, `1e2`), so the hash cannot be computed
- * from the concatenated text alone. We parse once and stringify once, hash that
- * canonical text, and emit it with the checksum filled in. Cost is linear in
- * the data size on the Worker's CPU: measure on staging (plan section 12).
+ * The sealed package text for one user, or null if the user has no rows.
+ * Tests and tools only: the nightly job stores the unsealed text.
  */
 export async function buildSnapshot(
   executor: SqlExecutor,
   userId: string,
   now: number,
 ): Promise<string | null> {
-  return (await buildSnapshotAt(executor, userId, now))?.text ?? null;
+  const built = await buildSnapshotAt(executor, userId, now);
+  return built ? sealSnapshot(built.text) : null;
 }
 
-/** As buildSnapshot, also returning the data epoch the rows were read under. */
+/**
+ * The unsealed package text for one user (checksum ""), its size in bytes and
+ * the data epoch the rows were read under; null if the user has no rows.
+ */
 export async function buildSnapshotAt(
   executor: SqlExecutor,
   userId: string,
   now: number,
-): Promise<{ text: string; epoch: number } | null> {
+): Promise<{ text: string; bytes: number; epoch: number } | null> {
   const [epochRes, res] = await executor.batch([
     { sql: "SELECT data_epoch FROM users WHERE id = ?", params: [userId] },
     {
-      sql: `SELECT tbl, chunk, json_group_array(json(doc)) AS arr
+      sql: `SELECT tbl, chunk, arr, length(CAST(arr AS BLOB)) AS bytes
             FROM (
-              SELECT tbl,
-                     (row_number() OVER (PARTITION BY tbl ORDER BY public_id) - 1) / ${CHUNK_ROWS} AS chunk,
-                     CASE WHEN tbl = 'accounts'
-                          THEN json_set(json(payload),
-                                        '$.pendingReconcileBalance', json('null'),
-                                        '$.pendingReconcileDate', json('null'))
-                          ELSE payload END AS doc
-              FROM changes WHERE user_id = ?
+              SELECT tbl, chunk, json_group_array(json(doc)) AS arr
+              FROM (
+                SELECT tbl,
+                       (row_number() OVER (PARTITION BY tbl ORDER BY public_id) - 1) / ${CHUNK_ROWS} AS chunk,
+                       CASE WHEN tbl = 'accounts'
+                            THEN json_set(json(payload),
+                                          '$.pendingReconcileBalance', json('null'),
+                                          '$.pendingReconcileDate', json('null'))
+                            ELSE payload END AS doc
+                FROM changes WHERE user_id = ?
+              )
+              GROUP BY tbl, chunk
             )
-            GROUP BY tbl, chunk
             ORDER BY tbl, chunk`,
       params: [userId],
     },
@@ -82,11 +85,17 @@ export async function buildSnapshotAt(
   const epoch = Number(epochRes.rows[0].data_epoch);
 
   const byTable = new Map<string, string[]>();
+  // UTF-8 size without encoding several MB here: D1 measured each chunk;
+  // everything else in the package is ASCII, one byte per character.
+  let chunkBytes = 0;
+  let chunkChars = 0;
   for (const r of rows) {
     const arr = r.arr as string;
     const list = byTable.get(r.tbl as string) ?? [];
     list.push(arr.slice(1, -1)); // strip [ ]
     byTable.set(r.tbl as string, list);
+    chunkBytes += Number(r.bytes) - 2;
+    chunkChars += arr.length - 2;
   }
 
   const manifest = JSON.stringify({
@@ -99,15 +108,25 @@ export async function buildSnapshotAt(
   const parts = COLLECTIONS.map(
     ([tbl, name]) => `"${name}":[${(byTable.get(tbl) ?? []).join(",")}]`,
   );
-  const draft = `{"manifest":${manifest},"preferences":{},${parts.join(",")}}`;
+  const text = `{"manifest":${manifest},"preferences":{},${parts.join(",")}}`;
+  return { text, bytes: text.length - chunkChars + chunkBytes, epoch };
+}
 
-  const canonical = JSON.stringify(JSON.parse(draft));
+/**
+ * Seals a snapshot: SHA-256 of JSON.stringify(JSON.parse(text)) with
+ * manifest.checksum set to "", as portable-data.ts verifies. The stored
+ * payloads are client bytes and may not survive a parse and stringify
+ * unchanged (`1.0`, `\u00e9` escapes, `1e2`), so the hash is taken over the
+ * canonical text and that text is returned. Sealing an already sealed
+ * snapshot gives the same text.
+ */
+export async function sealSnapshot(text: string): Promise<string> {
+  const document = JSON.parse(text) as { manifest: { checksum: string } };
+  document.manifest.checksum = "";
+  const canonical = JSON.stringify(document);
   const checksum = await sha256Hex(canonical);
   // `"checksum":""` first occurs in the manifest, which is the first key.
-  return {
-    text: canonical.replace('"checksum":""', `"checksum":"${checksum}"`),
-    epoch,
-  };
+  return canonical.replace('"checksum":""', `"checksum":"${checksum}"`);
 }
 
 export interface SnapshotRunResult {
@@ -156,14 +175,7 @@ export async function runSnapshots(
                 WHERE EXISTS (SELECT 1 FROM users WHERE id = ? AND data_epoch = ?)
                 ON CONFLICT (user_id, snapshot_date)
                 DO UPDATE SET size = excluded.size, created_at = excluded.created_at`,
-          params: [
-            userId,
-            date,
-            new TextEncoder().encode(built.text).length,
-            now,
-            userId,
-            built.epoch,
-          ],
+          params: [userId, date, built.bytes, now, userId, built.epoch],
         },
       ]);
       if (!indexed || indexed.changes === 0) {

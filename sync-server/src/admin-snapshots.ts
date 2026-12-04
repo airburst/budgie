@@ -1,5 +1,6 @@
 import { findUserId } from "./admin-ops";
 import type { SqlExecutor } from "./executor";
+import { sealSnapshot } from "./snapshot";
 import { snapshotKey, type SnapshotStore } from "./store";
 
 export interface SnapshotInfo {
@@ -25,7 +26,10 @@ export async function listSnapshots(
   }));
 }
 
-/** The snapshot file text, exactly as stored. */
+/**
+ * The snapshot as an importable package. The nightly job stores it unsealed
+ * (SPEC 12), so it is sealed here: canonical JSON and the checksum.
+ */
 export async function getSnapshot(
   executor: SqlExecutor,
   store: SnapshotStore,
@@ -39,5 +43,5 @@ export async function getSnapshot(
   const text = await store.get(snapshotKey(userId, date));
   if (text === null)
     throw new Error(`No snapshot for "${userName}" on ${date}`);
-  return text;
+  return sealSnapshot(text);
 }

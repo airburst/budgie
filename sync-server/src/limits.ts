@@ -49,7 +49,7 @@ export class MemoryIpLimiter {
   private windows = new Map<string, { start: number; count: number }>();
 
   constructor(
-    private max = 120,
+    private max = 300,
     private windowMs = 60_000,
     private maxEntries = 10_000,
   ) {}

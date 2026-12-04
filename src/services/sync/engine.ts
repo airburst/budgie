@@ -23,6 +23,8 @@ import {
 import { findReconciliationsNeedingReview } from "@/services/sync/reconciliation-review";
 import {
   FormatTooNewError,
+  SyncHttpError,
+  SyncNetworkError,
   SyncNotConfiguredError,
   SyncNotStartedError,
 } from "@/services/sync/errors";
@@ -37,7 +39,8 @@ import {
   chunkPush,
   collectDirtyEnvelopes,
   groupPushUnits,
-  MAX_PUSH_ENVELOPES,
+  MIN_PUSH_BATCH_ENVELOPES,
+  PUSH_BATCH_ENVELOPES,
   MAX_REQUEST_BYTES,
   sealDirtyRows,
 } from "@/services/sync/push";
@@ -81,8 +84,10 @@ export type SyncEngineDeps = {
   afterApply?: readonly AfterApplyHook[];
   /** Defaults to SYNC_FORMAT_VERSION. */
   formatVersion?: number;
-  /** Push chunk limits; default to the server's (500, 1 MiB). */
+  /** Push chunk limits; default PUSH_BATCH_ENVELOPES and the server's 1 MiB. */
   maxEnvelopesPerRequest?: number;
+  /** Smallest push a failed request is split down to; default MIN_PUSH_BATCH_ENVELOPES. */
+  minEnvelopesPerRequest?: number;
   maxRequestBytes?: number;
   /** Rounds per cycle (SPEC.md 10.5 "at most a few"); default 3. */
   maxRounds?: number;
@@ -133,7 +138,21 @@ export const readSyncState = async (database: DatabaseCapability) => {
   };
 };
 
-const keyOf = (e: { tbl: string; publicId: string }) => `${e.tbl}/${e.publicId}`;
+/**
+ * A failed push worth resending in smaller parts: no answer (a CPU-limit
+ * error page has no CORS headers) or a server error. Not a timeout (each
+ * retry would wait the full timeout again) and not the D1 daily limit, which
+ * smaller requests do not help.
+ */
+const isRetryableBySplitting = (error: unknown): boolean =>
+  (error instanceof SyncNetworkError &&
+    !(error.cause instanceof Error && error.cause.name === "TimeoutError")) ||
+  (error instanceof SyncHttpError &&
+    error.status >= 500 &&
+    error.code !== "daily_limit");
+
+const keyOf = (e: { tbl: string; publicId: string }) =>
+  `${e.tbl}/${e.publicId}`;
 
 /**
  * Rows still dirty after a round that this round did not settle: edited
@@ -175,9 +194,11 @@ export const runSyncRound = async (
     await sealDirtyRows(transaction, state.deviceId, deps.now());
     return collectDirtyEnvelopes(transaction);
   });
+  const maxBytes = deps.maxRequestBytes ?? MAX_REQUEST_BYTES;
+  const minEnvelopes = deps.minEnvelopesPerRequest ?? MIN_PUSH_BATCH_ENVELOPES;
   const chunks = chunkPush(groupPushUnits(outgoing), {
-    maxEnvelopes: deps.maxEnvelopesPerRequest ?? MAX_PUSH_ENVELOPES,
-    maxBytes: deps.maxRequestBytes ?? MAX_REQUEST_BYTES,
+    maxEnvelopes: deps.maxEnvelopesPerRequest ?? PUSH_BATCH_ENVELOPES,
+    maxBytes,
   });
 
   // 10.2 Push, then pull while `more`. Nothing is applied yet.
@@ -199,8 +220,28 @@ export const runSyncRound = async (
     rejected.push(...response.rejected);
     return response.more;
   };
+  // A push the server could not finish (most likely its CPU limit: Cloudflare
+  // answers 503 without CORS headers, which a browser reports as a network
+  // error) is split in half and resent. Pushes are idempotent: a row the
+  // server already stored comes back `stale`, which acknowledges it.
+  const sendSplitting = async (push: SyncEnvelope[]): Promise<boolean> => {
+    try {
+      return await send(push);
+    } catch (error) {
+      if (!isRetryableBySplitting(error) || push.length <= minEnvelopes) {
+        throw error;
+      }
+      const parts = chunkPush(groupPushUnits(push), {
+        maxEnvelopes: Math.max(minEnvelopes, Math.ceil(push.length / 2)),
+        maxBytes,
+      });
+      let partMore = true;
+      for (const part of parts) partMore = await sendSplitting(part);
+      return partMore;
+    }
+  };
   let more = true;
-  for (const chunk of chunks) more = await send(chunk);
+  for (const chunk of chunks) more = await sendSplitting(chunk);
   if (chunks.length === 0) more = await send([]);
   while (more) more = await send([]);
 
@@ -213,7 +254,11 @@ export const runSyncRound = async (
       nowMs,
     });
     for (const hook of deps.afterApply ?? defaultAfterApplyHooks) {
-      await hook(transaction, { deviceId: state.deviceId, nowMs, applied: rows });
+      await hook(transaction, {
+        deviceId: state.deviceId,
+        nowMs,
+        applied: rows,
+      });
     }
     await acknowledgePush(transaction, outgoing, rejected);
     await transaction.execute({

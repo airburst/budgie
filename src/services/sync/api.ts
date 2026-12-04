@@ -511,7 +511,7 @@ export const createSyncApi = (deps: SyncApiDeps) => {
     const device = enrolled(await readIdentity());
     if (!device.ok) return device;
     try {
-      return { ok: true, devices: await server.listDevices(device.auth) };
+      return { ok: true, ...(await server.listDevices(device.auth)) };
     } catch (error) {
       return tokenFailure(error);
     }

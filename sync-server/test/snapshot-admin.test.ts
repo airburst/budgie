@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { getSnapshot, listSnapshots } from "../src/admin-snapshots";
-import { runSnapshots } from "../src/snapshot";
+import { runSnapshots, sealSnapshot } from "../src/snapshot";
 import { MemoryStore, snapshotKey } from "../src/store";
 import { createTestServer } from "./helpers";
 import { env, hlc, sync, T0 } from "./sync-helpers";
@@ -27,10 +27,24 @@ describe("list-snapshots and get-snapshot", () => {
     await expect(listSnapshots(s.executor, "ghost")).rejects.toThrow(/No user/);
   });
 
-  it("returns the stored text unchanged", async () => {
+  it("stores the snapshot unsealed and returns it sealed", async () => {
     const { s, store, a } = await setup();
+    const stored = store.objects.get(snapshotKey(a.userId, "2026-11-22"))!;
+    expect(stored).toContain('"checksum":""');
     const text = await getSnapshot(s.executor, store, "alice", "2026-11-22");
-    expect(text).toBe(store.objects.get(snapshotKey(a.userId, "2026-11-22")));
+    expect(text).toBe(await sealSnapshot(stored));
+    expect(text).not.toContain('"checksum":""');
+    // Import of a sealed package is covered in snapshot.test.ts.
+    expect(
+      (JSON.parse(text) as { manifest: { checksum: string } }).manifest
+        .checksum,
+    ).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("seals an already sealed snapshot to the same text", async () => {
+    const { s, store } = await setup();
+    const text = await getSnapshot(s.executor, store, "alice", "2026-11-22");
+    expect(await sealSnapshot(text)).toBe(text);
   });
 
   it("fails clearly for a missing date, a bad date or an unknown user", async () => {

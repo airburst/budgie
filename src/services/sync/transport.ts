@@ -173,6 +173,15 @@ export type SyncDevice = {
   current: boolean;
 };
 
+export type DeviceList = {
+  devices: SyncDevice[];
+  /**
+   * When the server last wrote a daily snapshot (ISO 8601), null if it holds
+   * none, undefined from a server that does not report it.
+   */
+  lastSnapshotAt?: string | null;
+};
+
 export type DeleteDataResponse = {
   deletedRows: number;
   deletedSnapshots: number;
@@ -191,7 +200,7 @@ export type SyncServerClient = {
     deviceName: string;
   }) => Promise<EnrolResponse>;
   createDeviceCode: (auth: SyncAuth) => Promise<DeviceCode>;
-  listDevices: (auth: SyncAuth) => Promise<SyncDevice[]>;
+  listDevices: (auth: SyncAuth) => Promise<DeviceList>;
   /** Revokes a device; the caller's own id signs this device out. */
   revokeDevice: (auth: SyncAuth, deviceId: string) => Promise<void>;
   deleteData: (auth: SyncAuth) => Promise<DeleteDataResponse>;
@@ -271,7 +280,13 @@ export const createFetchServerClient = (
       ) {
         throw new SyncHttpError(200, "bad_response");
       }
-      return body.devices;
+      const { lastSnapshotAt } = body;
+      return {
+        devices: body.devices,
+        ...(lastSnapshotAt === null || isString(lastSnapshotAt)
+          ? { lastSnapshotAt }
+          : {}),
+      };
     },
     revokeDevice: async (auth, deviceId) => {
       await call(

@@ -23,6 +23,14 @@ import {
 
 /** Server limits (SPEC.md 2.2 and 9.3). */
 export const MAX_PUSH_ENVELOPES = 500;
+/**
+ * Envelopes per push request. Well under the server's 500: the free Workers
+ * plan allows 10 ms of CPU per request, and a 500-row push measured 11 to
+ * 42 ms on staging. A request the server cannot finish is split in half and
+ * resent, down to MIN_PUSH_BATCH_ENVELOPES (see engine.ts).
+ */
+export const PUSH_BATCH_ENVELOPES = 50;
+export const MIN_PUSH_BATCH_ENVELOPES = 10;
 export const MAX_REQUEST_BYTES = 1_048_576;
 /** Room for `{"formatVersion":..,"cursor":"..","push":[]}` around the push. */
 const REQUEST_OVERHEAD_BYTES = 512;
@@ -92,7 +100,8 @@ const parentsFirst = (envelopes: SyncEnvelope[]): SyncEnvelope[] => {
     const known = depth.get(e.publicId);
     if (known !== undefined) return known;
     const parentId = e.payload.parentPublicId;
-    const parent = typeof parentId === "string" ? byId.get(parentId) : undefined;
+    const parent =
+      typeof parentId === "string" ? byId.get(parentId) : undefined;
     const result =
       parent && !seen.has(parent.publicId)
         ? depthOf(parent, new Set([...seen, e.publicId])) + 1
@@ -116,9 +125,9 @@ export const collectDirtyEnvelopes = async (
 ): Promise<SyncEnvelope[]> => {
   const envelopes: SyncEnvelope[] = [];
   for (const table of PORTABLE_TABLES) {
-    const rows = await transaction.query<DatabaseRow & { hlc: string | null }>(
-      { sql: `SELECT * FROM ${table} WHERE sync_dirty = 1 ORDER BY id` },
-    );
+    const rows = await transaction.query<DatabaseRow & { hlc: string | null }>({
+      sql: `SELECT * FROM ${table} WHERE sync_dirty = 1 ORDER BY id`,
+    });
     // Rows in the tombstone store (SPEC.md 8.10) follow their table's rows.
     const stored = await collectDirtyTombstoneEnvelopes(transaction, table);
     if (rows.length === 0) {

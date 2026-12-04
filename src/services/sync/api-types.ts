@@ -6,9 +6,13 @@
 // stable code the UI maps to its own wording (`message` is English, for logs).
 
 import type { SyncStatus } from "@/services/sync/status";
-import type { DeviceCode, SyncDevice } from "@/services/sync/transport";
+import type {
+  DeviceCode,
+  DeviceList,
+  SyncDevice,
+} from "@/services/sync/transport";
 
-export type { DeviceCode, SyncDevice };
+export type { DeviceCode, DeviceList, SyncDevice };
 
 export type SyncFailureReason =
   /** This platform has no sync (Electron). */
@@ -54,8 +58,7 @@ export type SyncFailure = {
 };
 
 export type SyncResult<T extends object = object> =
-  | ({ ok: true } & T)
-  | SyncFailure;
+  ({ ok: true } & T) | SyncFailure;
 
 /** `SyncStatus` plus what the UI needs to pick its screen. */
 export type SyncStatusView = SyncStatus & {
@@ -116,9 +119,9 @@ export type SyncApi = {
    * the local sign out happens anyway and `serverRevoked` is false (the device
    * stays in the list: remove it from another device).
    */
-  signOutSync: (options?: { force?: boolean }) => Promise<
-    SyncResult<{ serverRevoked: boolean; status: SyncStatusView }>
-  >;
+  signOutSync: (options?: {
+    force?: boolean;
+  }) => Promise<SyncResult<{ serverRevoked: boolean; status: SyncStatusView }>>;
   /** `DELETE /v1/data`, then sync off here. Offline: fails, nothing changed. */
   deleteSyncCloudData: () => Promise<
     SyncResult<{
@@ -128,7 +131,7 @@ export type SyncApi = {
       status: SyncStatusView;
     }>
   >;
-  listSyncDevices: () => Promise<SyncResult<{ devices: SyncDevice[] }>>;
+  listSyncDevices: () => Promise<SyncResult<DeviceList>>;
   /** The caller's own id is a sign out (`signedOut: true`). */
   revokeSyncDevice: (
     deviceId: string,

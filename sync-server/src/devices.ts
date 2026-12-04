@@ -84,21 +84,29 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const iso = (ms: unknown) =>
   ms === null || ms === undefined ? null : new Date(Number(ms)).toISOString();
 
-/** GET /v1/devices (SPEC 9.5): the caller's active devices, oldest first. */
+/**
+ * GET /v1/devices (SPEC 9.5): the caller's active devices, oldest first, and
+ * when the server last wrote a snapshot of the user's data.
+ */
 export async function handleListDevices(
   request: Request,
   deps: DeviceDeps,
 ): Promise<Response> {
   const auth = await authenticate(deps.executor, request, deps.now(), deps.ctx);
-  const [res] = await deps.executor.batch([
+  const [res, snap] = await deps.executor.batch([
     {
       sql: `SELECT id, name, created_at, last_seen_at FROM devices
             WHERE user_id = ? AND revoked_at IS NULL
             ORDER BY created_at, id`,
       params: [auth.userId],
     },
+    {
+      sql: "SELECT MAX(created_at) AS at FROM snapshots WHERE user_id = ?",
+      params: [auth.userId],
+    },
   ]);
   return jsonResponse({
+    lastSnapshotAt: iso(snap?.rows[0]?.at),
     devices: (res?.rows ?? []).map((r) => ({
       id: r.id,
       name: r.name,

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { revokeDevice } from "../src/admin-ops";
+import { runSnapshots } from "../src/snapshot";
+import { MemoryStore } from "../src/store";
 import { createTestServer } from "./helpers";
 import { env, hlc, sync, T0 } from "./sync-helpers";
 
@@ -38,6 +40,21 @@ describe("GET /v1/devices", () => {
     const res = await s.call("GET", "/v1/devices", { token: a.token });
     expect(res.body.devices).toHaveLength(1);
     expect((await s.call("GET", "/v1/devices", {})).status).toBe(401);
+  });
+
+  it("reports the user's latest snapshot time, or null", async () => {
+    const s = await createTestServer();
+    const a = await s.enrolDevice("alice");
+    const b = await s.enrolDevice("bob");
+    const list = async (token: string) =>
+      (await s.call("GET", "/v1/devices", { token })).body.lastSnapshotAt;
+    expect(await list(a.token)).toBeNull();
+    await sync(s, a.token, [env("payees", 1, hlc(T0))]);
+    const store = new MemoryStore();
+    await runSnapshots(s.executor, store, T0);
+    await runSnapshots(s.executor, store, T0 + 86_400_000);
+    expect(await list(a.token)).toBe(new Date(T0 + 86_400_000).toISOString());
+    expect(await list(b.token)).toBeNull();
   });
 });
 

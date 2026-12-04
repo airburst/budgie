@@ -83,6 +83,26 @@ describe("runSnapshots", () => {
     );
   });
 
+  it("records the size in UTF-8 bytes without encoding in the Worker", async () => {
+    const s = await createTestServer();
+    const d = await seed(s, "alice", [
+      env("payees", 1, hlc(T0), {
+        payload: { publicId: id(1), name: "Café 😀 \u00e9", amount: 1.0 },
+      }),
+      env("payees", 2, hlc(T0)),
+    ]);
+    const store = new MemoryStore();
+    await runSnapshots(s.executor, store, T0);
+    const { size } = s.db
+      .prepare("SELECT size FROM snapshots WHERE user_id = ?")
+      .get(d.userId) as { size: number };
+    expect(size).toBe(
+      new TextEncoder().encode(
+        store.objects.get(snapshotKey(d.userId, "2026-11-22"))!,
+      ).length,
+    );
+  });
+
   it("builds a package the portable importer verifies, with pending fields null, preferences {} and deleted rows kept", async () => {
     const s = await createTestServer();
     const d = await seed(s, "alice", [

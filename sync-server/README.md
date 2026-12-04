@@ -102,13 +102,13 @@ Values live in `src/rate-limit.ts`:
 - `POST /v1/devices/code`: 5 codes per user per 10 minutes, one atomic
   upsert-and-count statement per request (authenticated, so bounded by the
   number of devices).
-- Every route, per IP: 120 requests per minute (`MemoryIpLimiter` in
+- Every route, per IP: 300 requests per minute (`MemoryIpLimiter` in
   `src/limits.ts`). CORS preflights (`OPTIONS`) are answered `204` first and
   not counted: a browser treats a failed preflight as a network error, so a
   limited preflight would hide the `429` and its `retryAfter` (found by the
   SY-044 e2e). It lives in Worker memory, so it costs no D1 write (the
   free plan allows 100k row writes a day). Each isolate counts separately, so
-  the effective ceiling is 120 times the number of live isolates and the
+  the effective ceiling is 300 times the number of live isolates and the
   counter resets when an isolate is recycled: a best-effort brake on a runaway
   client, not an exact quota.
 
@@ -174,10 +174,21 @@ CPU per invocation, from `wrangler tail` (free plan, documented limit 10 ms):
 | snapshot, 20,100 rows (8 MB package)   | 130–297 ms |
 
 Every call finished with outcome `ok`: Cloudflare did not enforce the 10 ms
-limit on these runs. Do not rely on that. A 500-row push and any real
-snapshot are well over the documented limit, so a first upload or the nightly
-snapshot may start failing with error 1102 without warning. The Workers Paid
-plan (30 s CPU) removes the risk.
+limit on these runs. Do not rely on that. The figures above are from before
+the changes below, made to stay on the free plan (Workers Paid was declined):
+
+- Clients push 50 envelopes per request, not 500, and split a request the
+  server cannot finish (5xx, or a network error: Cloudflare's 1102 page has
+  no CORS headers) in half, down to 10 (`src/services/sync/push.ts`,
+  `engine.ts`).
+- The nightly job stores the snapshot unsealed: D1 builds and measures the
+  JSON, the Worker only concatenates. `get-snapshot` seals it (parse,
+  stringify, SHA-256) on your machine (SPEC section 12).
+- `GET /v1/devices` returns `lastSnapshotAt`; Settings > Sync shows it and
+  warns when it is more than 2 days old, so a failing job is noticed.
+- The per-IP limit is 300 requests a minute, room for the smaller pushes.
+
+Measure again with `wrangler tail` after deploying.
 
 The snapshot job rewrites today's object each time it runs.
 

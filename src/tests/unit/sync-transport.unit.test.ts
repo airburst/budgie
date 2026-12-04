@@ -237,7 +237,9 @@ describe("createFetchServerClient", () => {
       code: "CODE-1234",
       expiresAt: "t",
     });
-    expect((await client.listDevices(authed))[0]?.name).toBe("Mac");
+    const list = await client.listDevices(authed);
+    expect(list.devices[0]?.name).toBe("Mac");
+    expect(list).not.toHaveProperty("lastSnapshotAt"); // older server
     await client.revokeDevice(authed, "a/b");
     expect((await client.deleteData(authed)).deletedRows).toBe(3);
     expect(calls.map(([url, method]) => `${method} ${url}`)).toEqual([
@@ -249,6 +251,22 @@ describe("createFetchServerClient", () => {
     for (const [, , headers] of calls) {
       expect(headers).toMatchObject({ Authorization: "Bearer tok_123" });
     }
+  });
+
+  it("passes on the last snapshot time, null, and drops a malformed one", async () => {
+    const listWith = async (extra: Record<string, unknown>) =>
+      createFetchServerClient({
+        ...base,
+        fetch: fakeFetch(() => json({ devices: [], ...extra })),
+      }).listDevices(authed);
+    expect(
+      (await listWith({ lastSnapshotAt: "2026-12-04T03:00:00.000Z" }))
+        .lastSnapshotAt,
+    ).toBe("2026-12-04T03:00:00.000Z");
+    expect((await listWith({ lastSnapshotAt: null })).lastSnapshotAt).toBeNull();
+    expect(await listWith({ lastSnapshotAt: 5 })).not.toHaveProperty(
+      "lastSnapshotAt",
+    );
   });
 
   it("treats a malformed success body as bad_response", async () => {

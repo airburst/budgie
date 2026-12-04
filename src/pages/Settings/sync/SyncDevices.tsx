@@ -13,12 +13,56 @@ function formatDeviceTime(value: string | null, empty: string): string {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
 }
 
+/** A backup older than this suggests the nightly snapshot job is failing. */
+const STALE_BACKUP_MS = 2 * 24 * 60 * 60 * 1000;
+
+/**
+ * The server's last daily snapshot, so a failing job is noticed (it fails
+ * silently otherwise). Nothing from a server that does not report it.
+ */
+export function ServerBackupNote({
+  lastSnapshotAt,
+  now = Date.now(),
+}: {
+  lastSnapshotAt: string | null | undefined;
+  now?: number;
+}) {
+  if (lastSnapshotAt === undefined) return null;
+  if (lastSnapshotAt === null) {
+    return (
+      <p className="text-sm text-muted-foreground" data-testid="sync-backup">
+        No server backup yet. The server makes one each night.
+      </p>
+    );
+  }
+  const at = new Date(lastSnapshotAt).getTime();
+  const stale = !Number.isNaN(at) && now - at > STALE_BACKUP_MS;
+  return (
+    <p
+      className={
+        stale
+          ? "text-sm text-destructive break-words"
+          : "text-sm text-muted-foreground"
+      }
+      role={stale ? "alert" : undefined}
+      data-testid="sync-backup"
+    >
+      Last server backup: {formatDeviceTime(lastSnapshotAt, "unknown")}
+      {stale &&
+        ". That is more than 2 days ago, so the nightly backup may be failing."}
+    </p>
+  );
+}
+
 /**
  * "Add a device" (a short code for another app to connect with) and the list
  * of connected devices, where any other device can be removed (SY-040).
  */
 export function SyncDevices() {
   const [devices, setDevices] = useState<SyncDevice[] | null>(null);
+  const [lastSnapshotAt, setLastSnapshotAt] = useState<
+    string | null | undefined
+  >(undefined);
   const [listError, setListError] = useState<string | null>(null);
   const [code, setCode] = useState<DeviceCode | null>(null);
   const [codeBusy, setCodeBusy] = useState(false);
@@ -31,6 +75,7 @@ export function SyncDevices() {
       const result = await getSyncApi().listSyncDevices();
       if (result.ok) {
         setDevices(result.devices);
+        setLastSnapshotAt(result.lastSnapshotAt);
         setListError(null);
       } else {
         setListError(describeSyncFailure(result));
@@ -51,7 +96,8 @@ export function SyncDevices() {
     setCodeError(null);
     try {
       const result = await getSyncApi().createSyncDeviceCode();
-      if (result.ok) setCode({ code: result.code, expiresAt: result.expiresAt });
+      if (result.ok)
+        setCode({ code: result.code, expiresAt: result.expiresAt });
       else setCodeError(describeSyncFailure(result));
     } catch (caught) {
       setCodeError(
@@ -157,6 +203,7 @@ export function SyncDevices() {
           ))}
         </ul>
       )}
+      {devices && <ServerBackupNote lastSnapshotAt={lastSnapshotAt} />}
       {removeError && (
         <p role="alert" className="text-sm text-destructive break-words">
           {removeError}
