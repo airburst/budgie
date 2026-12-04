@@ -5,6 +5,7 @@ import {
   describeImportError,
   describeSyncFailure,
   describeSyncOutcome,
+  describeSyncProgress,
   syncIndicator,
   syncNoticeNeedsAction,
   syncNoticeText,
@@ -129,5 +130,54 @@ describe("describeSyncOutcome", () => {
     expect(describeSyncOutcome(status({ state: "clock_ahead" }))).toBe(
       syncNoticeText("clock_ahead", null),
     );
+  });
+});
+
+describe("describeSyncProgress", () => {
+  const event = (sent: number, toSend: number, received: number) => ({
+    operation: "start" as const,
+    sent,
+    toSend,
+    received,
+  });
+
+  it("slides while preparing or connecting", () => {
+    expect(describeSyncProgress("start", null)).toEqual({
+      title: "Uploading your budget",
+      detail: "Getting ready…",
+      value: null,
+    });
+    expect(describeSyncProgress("join", null)).toMatchObject({
+      title: "Downloading your budget",
+      detail: "Connecting to the cloud…",
+      value: null,
+    });
+  });
+
+  it("fills while uploading", () => {
+    expect(describeSyncProgress("start", event(500, 1545, 0))).toEqual({
+      title: "Uploading your budget",
+      detail: "500 of 1,545 items sent",
+      value: 32,
+    });
+  });
+
+  it("counts downloads without an end", () => {
+    expect(describeSyncProgress("join", event(0, 0, 1200))).toMatchObject({
+      detail: "1,200 items received",
+      value: null,
+    });
+  });
+
+  it("is full once everything is sent", () => {
+    expect(describeSyncProgress("start", event(1545, 1545, 0))).toMatchObject({
+      detail: "All 1,545 items sent. Finishing…",
+      value: 100,
+    });
+    expect(describeSyncProgress("sync", event(0, 0, 0))).toEqual({
+      title: "Syncing",
+      detail: "Finishing…",
+      value: null,
+    });
   });
 });

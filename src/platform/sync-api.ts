@@ -48,6 +48,7 @@ export const createUnsupportedSyncApi = (): SyncApi => {
     revokeSyncDevice: refuse,
     createSyncDeviceCode: refuse,
     onSyncChange: () => () => undefined,
+    onSyncProgress: () => () => undefined,
   };
 };
 

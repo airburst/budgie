@@ -4,6 +4,7 @@ import { getSyncApi } from "@/platform/sync-api";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { DownloadBackupButton } from "./DownloadBackupButton";
+import { SyncProgressPanel } from "./SyncProgressPanel";
 import { describeSyncFailure } from "./sync-messages";
 
 /**
@@ -20,6 +21,7 @@ export function SyncStartJoinStep({
 }) {
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
+  const [running, setRunning] = useState<"start" | "join" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmJoin, setConfirmJoin] = useState(false);
   const [offerForce, setOfferForce] = useState(false);
@@ -74,6 +76,7 @@ export function SyncStartJoinStep({
 
   async function run(action: "start" | "join") {
     setBusy(true);
+    setRunning(action);
     setError(null);
     try {
       const api = getSyncApi();
@@ -92,6 +95,7 @@ export function SyncStartJoinStep({
       setError(caught instanceof Error ? caught.message : "Sync failed");
     } finally {
       setBusy(false);
+      setRunning(null);
     }
   }
 
@@ -129,6 +133,7 @@ export function SyncStartJoinStep({
           </Button>
           {cancelButton}
         </div>
+        {running === "join" && <SyncProgressPanel operation="join" />}
         {forceBlock}
         {errorText}
         <ConfirmDialog
@@ -163,6 +168,7 @@ export function SyncStartJoinStep({
         </Button>
         {cancelButton}
       </div>
+      {running === "start" && <SyncProgressPanel operation="start" />}
       {forceBlock}
       {errorText}
     </div>

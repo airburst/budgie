@@ -83,6 +83,21 @@ export type SyncChangeEvent = {
   appliedRows: number;
 };
 
+/** The operation a progress event belongs to. */
+export type SyncOperation = "start" | "join" | "sync";
+
+/**
+ * Progress of a running Start, Join or sync, after each request. Counts are
+ * envelopes (rows) and restart with each round of a cycle. Join pulls before
+ * it pushes anything, so `toSend` is 0 while it downloads.
+ */
+export type SyncProgressEvent = {
+  operation: SyncOperation;
+  sent: number;
+  toSend: number;
+  received: number;
+};
+
 export type SyncApi = {
   /** Readable in any tab, with or without the lock. */
   getSyncStatus: () => Promise<SyncStatusView>;
@@ -139,4 +154,11 @@ export type SyncApi = {
   createSyncDeviceCode: () => Promise<SyncResult<DeviceCode>>;
   /** Subscribe to changes; returns the unsubscribe function. */
   onSyncChange: (listener: (event: SyncChangeEvent) => void) => () => void;
+  /**
+   * Progress of the running operation, in this tab; `null` when it ends.
+   * Returns the unsubscribe function.
+   */
+  onSyncProgress: (
+    listener: (event: SyncProgressEvent | null) => void,
+  ) => () => void;
 };

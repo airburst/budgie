@@ -1,7 +1,12 @@
 // Wording for sync outcomes. The engine's `message` is English text for logs;
 // the UI picks its own plain wording per stable reason or state.
 
-import type { SyncFailure, SyncStatusView } from "@/services/sync/api-types";
+import type {
+  SyncFailure,
+  SyncOperation,
+  SyncProgressEvent,
+  SyncStatusView,
+} from "@/services/sync/api-types";
 import type { SyncState } from "@/services/sync/status";
 
 const waitText = (seconds: number | null): string => {
@@ -165,4 +170,56 @@ export function describeImportError(error: unknown): string {
     return `This file can't be synced${row}. Your data has not been changed. Turn sync off to import it, or use a different file.`;
   }
   return error instanceof Error ? error.message : "Import failed";
+}
+
+/** What the progress panel shows: `value` is a percentage, or null when the end is not known. */
+export type SyncProgressView = {
+  title: string;
+  detail: string;
+  value: number | null;
+};
+
+const rows = (count: number): string =>
+  `${count.toLocaleString()} ${count === 1 ? "item" : "items"}`;
+
+/**
+ * Wording for a running Start, Join or sync. `event` is null until the first
+ * request has been answered (Start is still preparing the upload).
+ */
+export function describeSyncProgress(
+  operation: SyncOperation,
+  event: SyncProgressEvent | null,
+): SyncProgressView {
+  const title =
+    operation === "start"
+      ? "Uploading your budget"
+      : operation === "join"
+        ? "Downloading your budget"
+        : "Syncing";
+  if (!event) {
+    return {
+      title,
+      detail:
+        operation === "join" ? "Connecting to the cloud…" : "Getting ready…",
+      value: null,
+    };
+  }
+  if (event.toSend > 0 && event.sent < event.toSend) {
+    return {
+      title,
+      detail: `${event.sent.toLocaleString()} of ${rows(event.toSend)} sent`,
+      value: Math.floor((event.sent / event.toSend) * 100),
+    };
+  }
+  if (event.received > 0) {
+    return { title, detail: `${rows(event.received)} received`, value: null };
+  }
+  return {
+    title,
+    detail:
+      event.toSend > 0
+        ? `All ${rows(event.toSend)} sent. Finishing…`
+        : "Finishing…",
+    value: event.toSend > 0 ? 100 : null,
+  };
 }

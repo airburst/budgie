@@ -72,7 +72,10 @@ const readEnrolment = async (database: DatabaseCapability) => {
  */
 export const joinSync = async (
   database: DatabaseCapability,
-  deps: Pick<SyncEngineDeps, "transport" | "now" | "afterApply" | "formatVersion">,
+  deps: Pick<
+    SyncEngineDeps,
+    "transport" | "now" | "afterApply" | "formatVersion" | "onProgress"
+  >,
 ): Promise<SyncJoinResult> => {
   const formatVersion = deps.formatVersion ?? SYNC_FORMAT_VERSION;
   const state = await readEnrolment(database);
@@ -94,6 +97,7 @@ export const joinSync = async (
     cursor = response.cursor;
     pulled.push(...response.pull);
     more = response.more;
+    deps.onProgress?.({ sent: 0, toSend: 0, received: pulled.length });
   }
   const buffered = bufferPull(pulled);
 

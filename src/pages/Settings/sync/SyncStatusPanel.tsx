@@ -6,6 +6,7 @@ import { useState } from "react";
 import { DownloadBackupButton } from "./DownloadBackupButton";
 import { SyncDangerZone } from "./SyncDangerZone";
 import { SyncDevices } from "./SyncDevices";
+import { SyncProgressPanel } from "./SyncProgressPanel";
 import {
   describeSyncFailure,
   describeSyncOutcome,
@@ -87,12 +88,8 @@ export function SyncStatusPanel({ status }: { status: SyncStatusView }) {
           {syncing ? <Loader2 className="animate-spin" /> : <RefreshCw />}
           {syncing ? "Syncing…" : "Sync now"}
         </Button>
-        {syncing && (
-          <span role="status" className="text-sm text-muted-foreground">
-            Syncing with the cloud
-          </span>
-        )}
       </div>
+      {syncing && <SyncProgressPanel operation="sync" />}
       {failure && (
         <p role="alert" className="text-sm text-destructive break-words">
           {failure}

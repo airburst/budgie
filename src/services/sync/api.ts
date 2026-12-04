@@ -28,6 +28,8 @@ import type { DatabaseCapability } from "@/platform/database";
 import { defaultAfterApplyHooks } from "@/services/sync/after-apply";
 import type {
   SyncChangeEvent,
+  SyncOperation,
+  SyncProgressEvent,
   SyncApi,
   SyncFailure,
   SyncFailureReason,
@@ -131,9 +133,33 @@ export const createSyncApi = (deps: SyncApiDeps) => {
   const { database, server } = deps;
   const now = deps.now ?? Date.now;
   const transport = offlineAware(deps.transport);
+  const progressListeners = new Set<(event: SyncProgressEvent | null) => void>();
+  /** What a running operation reports progress as; see `track`. */
+  let operation: SyncOperation = "sync";
+  const emitProgress = (event: SyncProgressEvent | null) => {
+    for (const listener of [...progressListeners]) {
+      try {
+        listener(event);
+      } catch {
+        // A listener's bug must not break sync.
+      }
+    }
+  };
+  /** Runs `work` reporting progress as `kind`, then reports the end (null). */
+  const track = async <T>(kind: SyncOperation, work: () => Promise<T>) => {
+    operation = kind;
+    try {
+      return await work();
+    } finally {
+      operation = "sync";
+      emitProgress(null);
+    }
+  };
+
   const engineDeps = (): SyncEngineDeps => ({
     transport,
     now,
+    onProgress: (progress) => emitProgress({ operation, ...progress }),
     afterApply: deps.afterApply ?? defaultAfterApplyHooks,
     ...(deps.formatVersion === undefined
       ? {}
@@ -329,12 +355,14 @@ export const createSyncApi = (deps: SyncApiDeps) => {
       }
       try {
         let appliedRows = 0;
-        await startSync(database, {
-          ...engineDeps(),
-          onCycle: (result) => {
-            appliedRows += sum(result.applied);
-          },
-        });
+        await track("start", () =>
+          startSync(database, {
+            ...engineDeps(),
+            onCycle: (result) => {
+              appliedRows += sum(result.applied);
+            },
+          }),
+        );
         const status = await readStatus();
         await emit(appliedRows);
         return { ok: true as const, status };
@@ -362,11 +390,16 @@ export const createSyncApi = (deps: SyncApiDeps) => {
             "The server holds no data: Start instead of Join",
           );
         }
-        const joined = await joinSync(database, engineDeps());
-        await database.execute({
-          sql: "UPDATE sync_state SET enabled = 1, last_error = NULL WHERE id = 1",
-        });
-        const { status, appliedRows } = await cycle();
+        const { joined, status, appliedRows } = await track(
+          "join",
+          async () => {
+            const joined = await joinSync(database, engineDeps());
+            await database.execute({
+              sql: "UPDATE sync_state SET enabled = 1, last_error = NULL WHERE id = 1",
+            });
+            return { joined, ...(await cycle()) };
+          },
+        );
         const total = appliedRows + sum(joined.applied);
         await emit(total);
         return { ok: true as const, status, appliedRows: total };
@@ -394,7 +427,7 @@ export const createSyncApi = (deps: SyncApiDeps) => {
         return failure("not_started", "Start or Join has not run on this device");
       }
       try {
-        const result = await cycle();
+        const result = await track("sync", cycle);
         await emit(result.appliedRows);
         return { ok: true as const, ...result };
       } catch (error) {
@@ -554,6 +587,13 @@ export const createSyncApi = (deps: SyncApiDeps) => {
     };
   };
 
+  const onSyncProgress: SyncApi["onSyncProgress"] = (listener) => {
+    progressListeners.add(listener);
+    return () => {
+      progressListeners.delete(listener);
+    };
+  };
+
   const api: SyncApi = {
     getSyncStatus,
     enrolSync,
@@ -568,6 +608,7 @@ export const createSyncApi = (deps: SyncApiDeps) => {
     revokeSyncDevice,
     createSyncDeviceCode,
     onSyncChange,
+    onSyncProgress,
   };
   return api;
 };

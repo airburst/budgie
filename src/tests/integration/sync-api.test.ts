@@ -7,7 +7,7 @@ import { createUnsupportedSyncApi, getSyncApi } from "@/platform/sync-api";
 import { createAccountService } from "@/services/accounts";
 import { createTransactionService } from "@/services/transactions";
 import { createSyncApi } from "@/services/sync/api";
-import type { SyncApi } from "@/services/sync/api-types";
+import type { SyncApi, SyncProgressEvent } from "@/services/sync/api-types";
 import type { SyncTransport } from "@/services/sync/engine";
 import { SyncHttpError, SyncNetworkError } from "@/services/sync/errors";
 import { startSync } from "@/services/sync/start";
@@ -343,6 +343,43 @@ describe("start and join", () => {
     ok(await b.api.syncNow());
     ok(await a.api.syncNow());
     expect(await accountNames(a)).toEqual(["From A", "Later on B"]);
+  });
+
+  it("Start and Join report progress, then null when they end", async () => {
+    const { server, invite } = await newServer();
+    const a = makeDevice(server);
+    for (let i = 0; i < 60; i++) await a.accounts.create(account(`A${i}`));
+    ok(
+      await a.api.enrolSync({ code: await invite(), deviceName: "A", consent: true }),
+    );
+    const started: Array<SyncProgressEvent | null> = [];
+    const stopA = a.api.onSyncProgress((event) => started.push(event));
+    ok(await a.api.startSync());
+    stopA();
+    expect(started.at(-1)).toBeNull();
+    const uploads = started.filter((event) => event !== null);
+    expect(uploads.every((event) => event.operation === "start")).toBe(true);
+    // More than one push: the bar moves.
+    expect(uploads.length).toBeGreaterThan(1);
+    const first = uploads[0]!;
+    expect(first.toSend).toBeGreaterThan(60);
+    expect(first.sent).toBeGreaterThan(0);
+    expect(first.sent).toBeLessThan(first.toSend);
+    expect(uploads.some((event) => event.sent === first.toSend)).toBe(true);
+
+    const b = makeDevice(server);
+    const { code } = ok(await a.api.createSyncDeviceCode());
+    ok(await b.api.enrolSync({ code, deviceName: "B", consent: true }));
+    const joined: Array<SyncProgressEvent | null> = [];
+    const stopB = b.api.onSyncProgress((event) => joined.push(event));
+    ok(await b.api.joinSync());
+    stopB();
+    expect(joined.at(-1)).toBeNull();
+    const downloads = joined.filter((event) => event !== null);
+    expect(downloads.every((event) => event.operation === "join")).toBe(true);
+    expect(Math.max(...downloads.map((event) => event.received))).toBe(
+      first.toSend,
+    );
   });
 
   it("Join is refused when the server holds nothing, leaving local data alone", async () => {
@@ -799,7 +836,9 @@ describe("Electron: sync is unsupported", () => {
   it("every method reports unsupported and nothing is wired to IPC", async () => {
     const api = createUnsupportedSyncApi();
     for (const [name, method] of Object.entries(api)) {
-      if (name === "getSyncStatus" || name === "onSyncChange") continue;
+      if (["getSyncStatus", "onSyncChange", "onSyncProgress"].includes(name)) {
+        continue;
+      }
       const result = await (method as (...args: unknown[]) => Promise<unknown>)(
         { code: "x", deviceName: "x", consent: true },
       );
@@ -810,6 +849,7 @@ describe("Electron: sync is unsupported", () => {
       state: "disabled",
     });
     expect(api.onSyncChange(() => undefined)).toBeTypeOf("function");
+    expect(api.onSyncProgress(() => undefined)).toBeTypeOf("function");
   });
 
   it("getSyncApi falls back to it when window.api has no sync methods", async () => {

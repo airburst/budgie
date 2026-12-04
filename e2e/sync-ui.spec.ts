@@ -127,7 +127,19 @@ test("with no data on the server: connect, Start, then see the status", async ({
   const start = page.getByTestId("sync-start");
   await expect(start).toContainText("the cloud is empty");
   await expect(page.getByTestId("sync-join")).toHaveCount(0);
+  // Slow enough that each step of the upload stays on screen to be checked.
+  mock.delayMs = 1500;
   await start.getByRole("button", { name: "Start sync" }).click();
+
+  // A long first upload shows how far it has got.
+  const progress = page.getByTestId("sync-progress");
+  await expect(progress).toContainText("Uploading your budget");
+  await expect(page.getByTestId("sync-progress-detail")).toContainText(
+    /\d+ of [\d,]+ items sent/,
+  );
+  await expect(progress.getByRole("progressbar")).toBeVisible();
+  mock.delayMs = 0;
+  await expect(progress).toHaveCount(0);
 
   const panel = page.getByTestId("sync-status-panel");
   await expect(panel).toBeVisible();
@@ -209,7 +221,7 @@ test("Sync now shows progress, and open pages show rows it applied without a rel
   ]);
   await syncNow.click();
   await expect(page.getByRole("button", { name: "Syncing…" })).toBeDisabled();
-  await expect(page.getByRole("status")).toContainText("Syncing");
+  await expect(page.getByTestId("sync-progress")).toContainText("Syncing");
   await expect(page.getByRole("button", { name: "Sync now" })).toBeEnabled();
 
   await page.evaluate(() => {

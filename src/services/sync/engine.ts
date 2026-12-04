@@ -92,6 +92,18 @@ export type SyncEngineDeps = {
   maxRequestBytes?: number;
   /** Rounds per cycle (SPEC.md 10.5 "at most a few"); default 3. */
   maxRounds?: number;
+  /** Called after each request, so a long first sync can show how far it got. */
+  onProgress?: (progress: SyncProgress) => void;
+};
+
+/** How far the current round has got (counts restart each round). */
+export type SyncProgress = {
+  /** Envelopes the server has answered for. */
+  sent: number;
+  /** Envelopes this round pushes. */
+  toSend: number;
+  /** Envelopes pulled so far. */
+  received: number;
 };
 
 export type SyncCounts = Record<PortableTable, number>;
@@ -210,6 +222,11 @@ export const runSyncRound = async (
   let requests = 0;
   const pulled: unknown[] = [];
   const rejected: SyncRejection[] = [];
+  const progress: SyncProgress = {
+    sent: 0,
+    toSend: outgoing.length,
+    received: 0,
+  };
   const send = async (push: SyncEnvelope[]) => {
     const response = await deps.transport(
       { formatVersion, cursor, push },
@@ -222,6 +239,9 @@ export const runSyncRound = async (
     cursor = response.cursor;
     pulled.push(...response.pull);
     rejected.push(...response.rejected);
+    progress.sent += push.length;
+    progress.received += response.pull.length;
+    deps.onProgress?.({ ...progress });
     return response.more;
   };
   // A push the server could not finish (most likely its CPU limit: Cloudflare
