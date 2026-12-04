@@ -1,3 +1,4 @@
+import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { BrowserDatabaseError } from "@/web/db/browser-database-errors";
 import { initializeWebRuntime } from "@/web/runtime/runtime";
 import { StrictMode } from "react";
@@ -33,7 +34,9 @@ const renderStatus = (title: string, detail: string, retry?: () => void) => {
 const renderApp = () =>
   createRoot(root).render(
     <StrictMode>
-      <App />
+      <ErrorBoundary>
+        <App />
+      </ErrorBoundary>
     </StrictMode>,
   );
 

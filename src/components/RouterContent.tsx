@@ -1,3 +1,4 @@
+import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { usePreferences } from "@/hooks/usePreferences";
 import { toStartupPath } from "@/services/startup-page";
 import { lazy, Suspense, useEffect, useRef } from "react";
@@ -63,9 +64,11 @@ function RouterContent() {
     }
   }, [location.pathname]);
 
+  // A crash in a page shows a message; moving to another route clears it.
   return (
-    <Suspense>
-      <StartupNavigator />
+    <ErrorBoundary resetKey={location.pathname}>
+      <Suspense>
+        <StartupNavigator />
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/accounts/:id" element={<AccountTransactions />} />
@@ -78,7 +81,8 @@ function RouterContent() {
         <Route path="/budget" element={<BudgetPage />} />
         <Route path="/reports" element={<ReportsPage />} />
       </Routes>
-    </Suspense>
+      </Suspense>
+    </ErrorBoundary>
   );
 }
 
