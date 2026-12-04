@@ -56,6 +56,30 @@ const STATE_LABELS: Record<SyncState, string> = {
 
 export const syncStateLabel = (state: SyncState): string => STATE_LABELS[state];
 
+/**
+ * What went wrong in a cycle that ran (`syncNow` gives `ok: true` with the
+ * outcome as a status), or null when it went through. "Sync now" shows this
+ * so a failed manual sync is not silent.
+ */
+export function describeSyncOutcome(status: SyncStatusView): string | null {
+  switch (status.state) {
+    case "synced":
+    case "pending":
+    case "disabled":
+      return null;
+    case "offline":
+      return "Budgie could not reach the sync server. Check your connection and try again.";
+    case "error":
+      return status.lastError?.message
+        ? `Sync failed: ${status.lastError.message}`
+        : "Sync failed. Please try again.";
+    case "cloud_data_deleted":
+      return "The cloud data was deleted, so sync has been turned off on this device.";
+    default:
+      return syncNoticeText(status.state, status.retryAt);
+  }
+}
+
 /** The header indicator: null when sync is off. */
 export type SyncIndicatorKind = "synced" | "pending" | "offline" | "error";
 

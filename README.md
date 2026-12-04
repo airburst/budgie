@@ -72,8 +72,11 @@ added to `connect-src` in the generated `_headers`, and the service worker is
 told to never intercept or cache requests to that origin. When unset (the
 default) the app has no sync origin: the CSP is unchanged and nothing can reach
 a server. `verify:web` checks the built `_headers` against the variable. The
-URL is never hard-coded so a custom domain can be added later. `web-deploy.yml`
-will need the variable set on its build step once the sync server is live.
+URL is never hard-coded so a custom domain can be added later. In CI,
+`web-deploy.yml` reads it from the `VITE_SYNC_SERVER_URL` repository variable
+(Settings > Secrets and variables > Actions > Variables); every build (PR,
+preview and release) uses it. The sync server only answers requests from its
+`ALLOWED_ORIGIN` (`sync-server/wrangler.jsonc`).
 The build generates Cloudflare security/isolation headers and the offline
 precache. Keep preview access protection enabled in Cloudflare Access. Use a
 stable preview alias for device testing: browser databases are isolated by

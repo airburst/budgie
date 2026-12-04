@@ -8,6 +8,7 @@ import { SyncDangerZone } from "./SyncDangerZone";
 import { SyncDevices } from "./SyncDevices";
 import {
   describeSyncFailure,
+  describeSyncOutcome,
   formatSyncTime,
   syncStateLabel,
 } from "./sync-messages";
@@ -46,7 +47,11 @@ export function SyncStatusPanel({ status }: { status: SyncStatusView }) {
     setFailure(null);
     try {
       const result = await getSyncApi().syncNow();
-      if (!result.ok) setFailure(describeSyncFailure(result));
+      setFailure(
+        result.ok
+          ? describeSyncOutcome(result.status)
+          : describeSyncFailure(result),
+      );
     } catch (caught) {
       setFailure(caught instanceof Error ? caught.message : "Sync failed");
     } finally {
