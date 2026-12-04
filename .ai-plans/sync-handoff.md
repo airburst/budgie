@@ -6,7 +6,7 @@
   SY-001 to SY-045 are done. The plan is `.ai-plans/sync-engine.md`, the
   stories are `.ai-plans/sync-stories.md`, the wire contract is
   `sync-server/contract/SPEC.md`.
-- `main` is at `387a1d5`, released as **v1.1.4** and live on
+- `main` is at `ab59bc6`, released as **v1.1.5** and live on
   https://budget.fairhursts.net. Every release since v1.1.0 has a GitHub
   release made from its `CHANGELOG.md` section (see
   `docs/RELEASE_RUNBOOK.md`, step 6).
@@ -16,9 +16,10 @@
   `web-deploy.yml` passes to every build (PR, preview and release). Sync is off
   until a user turns it on in Settings > Sync.
 - Staging server: Worker `budgie-sync-staging`, D1 and R2 in the EU, snapshot
-  cron `0 3 * * *`, `ALLOWED_ORIGIN` `https://budget.fairhursts.net`. User
-  `staging-test` exists with **no data** (data epoch 3) and **no active
-  devices**; all four devices are revoked and no invite codes are unused.
+  cron `0 3 * * *`, `ALLOWED_ORIGIN` `https://budget.fairhursts.net`. Deployed
+  from `642a900` (free-plan changes below). User `staging-test` holds **real
+  data again** (4,267 rows: 1,545 live, 2,722 deleted) with **two active
+  devices** from the free-plan test; no invite codes are unused.
 - Production (`budgie-sync`) has not been created. No workflow deploys the
   sync server; deploys are by hand from `sync-server/`.
 - CI skips Web Platform (and the Web Deploy PR build) for changes that only
@@ -43,15 +44,45 @@ Fixed and released along the way:
 | 1.1.2   | `ErrorBoundary` around the app and, keyed by route, the pages: a crash shows a message instead of a blank page.                                                                    |
 | 1.1.3   | Exports write the start page as `account:<public id>` / Mac page names, and the real app version (was hard-coded `0.16.3`).                                                        |
 | 1.1.4   | A zero amount (float residue in running balances) showed as a red "-£0.00"; `Amount` now rounds to pence.                                                                          |
+| 1.1.5   | Consent wording reviewed (reconciliations, settings stay local, encryption, server copy until deleted, 7-day backups). Free-plan changes (see below).                              |
 
-## Next: go-live
+## Free plan (decided 2026-12-04: no Workers Paid)
 
-1. **Decide on Workers Paid.** Measured CPU on staging is above the free
-   plan's documented 10 ms for larger requests (500-row push 11 to 42 ms;
-   20,100-row snapshot 130 to 297 ms). Nothing was refused in testing, but the
-   free plan gives no guarantee. Figures are in `sync-server/README.md` under
-   "Measured on staging".
-2. **Review the consent wording** in Settings > Sync.
+The free plan allows 10 ms of CPU per request. Changes in v1.1.5 and the
+staging Worker (`642a900`; details in `sync-server/README.md`, "Measured on
+staging"):
+
+- Clients push 50 envelopes per request (was 500) and split a push the server
+  cannot finish (5xx, or a network error, since Cloudflare's 1102 page has no
+  CORS headers) in half, down to 10. Not for timeouts or `daily_limit`.
+- The nightly job stores snapshots **unsealed** (checksum `""`); D1 builds and
+  measures the JSON. `get-snapshot` seals them on the operator's machine.
+- `GET /v1/devices` returns `lastSnapshotAt`; Settings > Sync shows "Last
+  server backup" and warns after 2 days.
+- Per-IP limit raised from 120 to 300 requests a minute.
+
+Test on 2026-12-04 (v1.1.5, one device Started, a second Joined; the joined
+export matched the server row for row):
+
+| Request               | CPU                              |
+| --------------------- | -------------------------------- |
+| push, 50 rows         | 2 to 6 ms (median 4), none split |
+| pull page, 500 rows   | 4 to 10 ms; first page 12 ms     |
+| enrol, devices, other | 0 to 5 ms                        |
+
+**Still to check:** the first unsealed snapshot (03:00 UTC on 2026-12-05):
+`bun run list-snapshots staging-test --remote --env staging`, then
+`get-snapshot` and import the file, and "Last server backup" in Settings.
+
+## Next
+
+1. **Smaller pull pages** (proposed): `DEFAULT_PAGE_SIZE` 500 to 200 in
+   `sync-server/src/sync.ts`. Server only; clients follow `more`. The one
+   request over 10 ms was a 500-row pull page.
+2. **Do not upload deleted rows on Start** (proposed story): 64% of the
+   staging rows are deleted rows no other device ever had. Skipping rows the
+   server has never seen cuts upload, storage, Join and snapshots by about
+   two thirds.
 3. **Create production:** `wrangler d1 create budgie-sync --jurisdiction eu`,
    the R2 bucket `budgie-sync-snapshots` (EU), apply migrations, deploy. Put the
    real `database_id` in `wrangler.jsonc` locally only (see the rules below).
@@ -68,6 +99,9 @@ bunx wrangler tail --env staging --format json
 bunx wrangler d1 execute budgie-sync-staging --env staging --remote --json --command "<sql>"
 bun run delete-user-data <user> --remote --env staging
 ```
+
+`wrangler tail` drops events under load (it caught 15 of about 86 pushes in
+the free-plan test): treat its CPU figures as a sample and count rows in D1.
 
 ## Rules to keep
 
@@ -87,9 +121,12 @@ bun run delete-user-data <user> --remote --env staging
 
 ## Known leftovers
 
-- Join pulls twice.
+- Join pulls twice (the free-plan test pulled one 500-row page twice).
+- A Desktop file in iCloud can fail to open with "Resource deadlock
+  avoided"; `cat` it to a local copy first.
 - Start uploads deleted rows, including the 63 seeded deleted categories and,
-  after an import, the replaced local rows (about 1,350 in the staging test).
+  after an import, the replaced local rows (2,722 in the second staging test;
+  see Next, item 2).
 - The reconciled-total sum is duplicated in two places.
 - The error text for D1's daily limit is unverified.
 - `syncNow` still returns `ok: true` for a failed cycle (the scheduler relies
