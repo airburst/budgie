@@ -29,7 +29,7 @@ export const MAX_ENVELOPES = 500;
 /** Below D1's 2,000,000-byte limit on a bound string. */
 export const MAX_PUSH_PARAM_BYTES = 1_900_000;
 export const DRIFT_LIMIT_MS = 300_000;
-export const DEFAULT_PAGE_SIZE = 500;
+export const DEFAULT_PAGE_SIZE = 200;
 
 export interface SyncDeps {
   executor: SqlExecutor;

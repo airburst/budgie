@@ -30,7 +30,7 @@ export interface AppDeps {
    * deployed config). Enables the /dev/admin routes.
    */
   devMode: boolean;
-  /** Pull page size; defaults to 500 (SPEC 9.3). Tests use small values. */
+  /** Pull page size; defaults to 200 (SPEC 9.3). Tests use small values. */
   pageSize?: number;
   /** Origins that get CORS headers (SPEC 2.3). Empty by default: none. */
   allowedOrigins?: string[];

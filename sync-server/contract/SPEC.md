@@ -1076,7 +1076,7 @@ Pull semantics:
   again further on, with its newer version).
 - Cursor `"0"` returns the user's whole data set (all tables, deleted rows
   included), minus the caller's own writes.
-- The page size is chosen by the server (default 500 entries). Clients MUST
+- The page size is chosen by the server (default 200 entries). Clients MUST
   NOT assume a size.
 - `formatVersion` is the highest format version any of this user's devices has
   sent (section 4).

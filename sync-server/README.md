@@ -187,6 +187,9 @@ the changes below, made to stay on the free plan (Workers Paid was declined):
 - `GET /v1/devices` returns `lastSnapshotAt`; Settings > Sync shows it and
   warns when it is more than 2 days old, so a failing job is noticed.
 - The per-IP limit is 300 requests a minute, room for the smaller pushes.
+- Pull pages are 200 rows (was 500; `DEFAULT_PAGE_SIZE` in `src/sync.ts`).
+  In the v1.1.5 test a 500-row page took 4 to 12 ms, the only request over
+  10 ms.
 
 Measure again with `wrangler tail` after deploying.
 

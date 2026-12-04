@@ -60,6 +60,8 @@ staging"):
 - `GET /v1/devices` returns `lastSnapshotAt`; Settings > Sync shows "Last
   server backup" and warns after 2 days.
 - Per-IP limit raised from 120 to 300 requests a minute.
+- Pull pages are 200 rows (was 500), deployed to staging after the test
+  below; the one request over 10 ms was a 500-row pull page.
 
 Test on 2026-12-04 (v1.1.5, one device Started, a second Joined; the joined
 export matched the server row for row):
@@ -76,17 +78,14 @@ export matched the server row for row):
 
 ## Next
 
-1. **Smaller pull pages** (proposed): `DEFAULT_PAGE_SIZE` 500 to 200 in
-   `sync-server/src/sync.ts`. Server only; clients follow `more`. The one
-   request over 10 ms was a 500-row pull page.
-2. **Do not upload deleted rows on Start** (proposed story): 64% of the
+1. **Do not upload deleted rows on Start** (proposed story): 64% of the
    staging rows are deleted rows no other device ever had. Skipping rows the
    server has never seen cuts upload, storage, Join and snapshots by about
    two thirds.
-3. **Create production:** `wrangler d1 create budgie-sync --jurisdiction eu`,
+2. **Create production:** `wrangler d1 create budgie-sync --jurisdiction eu`,
    the R2 bucket `budgie-sync-snapshots` (EU), apply migrations, deploy. Put the
    real `database_id` in `wrangler.jsonc` locally only (see the rules below).
-4. **Point the app at production:** set the `VITE_SYNC_SERVER_URL` repository
+3. **Point the app at production:** set the `VITE_SYNC_SERVER_URL` repository
    variable to the production Worker's address and cut a release. Devices
    synced to staging will need to connect again with a production code.
 
