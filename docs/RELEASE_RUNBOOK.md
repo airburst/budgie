@@ -34,7 +34,13 @@ Rules enforced by the workflows:
 5. Verify https://budget.fairhursts.net: response headers (COOP/COEP/CSP),
    offline reload, service-worker update prompt on the next release, install
    to home screen (see PHASE4_MANUAL_CHECKLIST.md "Home screen icon and name").
-6. No GitHub release is created; the tag and `CHANGELOG.md` are the record.
+6. Create the GitHub release from the version's `CHANGELOG.md` section (no
+   assets; releases are web-only):
+
+   ```
+   awk '/^## <version>/{f=1;next} /^## /{f=0} f' CHANGELOG.md > notes.md
+   gh release create v<version> --title v<version> --verify-tag --latest --notes-file notes.md
+   ```
 
 ## Release history
 
@@ -43,9 +49,12 @@ Rules enforced by the workflows:
   published and was deleted. The tag remains.
 - `v1.0.1`: first complete release (web + macOS + Windows). Later releases are
   web-only.
+- `v1.1.0` (2026-12-04): first web-only release with a GitHub release (notes
+  from `CHANGELOG.md`, no assets). Builds point at the staging sync server via
+  the `VITE_SYNC_SERVER_URL` repository variable.
 
 Electron releases stopped after the web-only switch; the last Electron build is
-the previous tagged release.
+`v1.0.2`.
 
 ## Previews
 
