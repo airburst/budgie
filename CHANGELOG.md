@@ -1,5 +1,11 @@
 # budgie
 
+## 1.1.4
+
+### Patch Changes
+
+- a2d5e18: A zero amount or balance in the account registers now shows as £0.00 in green, instead of a red "-£0.00".
+
 ## 1.1.3
 
 ### Patch Changes
