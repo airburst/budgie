@@ -61,7 +61,9 @@ test("the consent screen states the terms and nothing proceeds until confirmed",
   await expect(consent).toContainText("daily snapshot");
   await expect(consent).toContainText("30 days");
   await expect(consent).toContainText("not end-to-end encrypted");
-  await expect(consent).toContainText("operator of the sync server can read it");
+  await expect(consent).toContainText("who runs the sync server can read it");
+  await expect(consent).toContainText("Settings, such as your start page, stay");
+  await expect(consent).toContainText("copy on the server stays until you delete it");
   await expect(consent).toContainText("stop syncing on this device");
   await expect(consent).toContainText("delete your data from the server");
 

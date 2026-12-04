@@ -6,7 +6,7 @@ import { useId, useState } from "react";
 export const SYNC_CONSENT_POINTS: { title: string; text: string }[] = [
   {
     title: "What is uploaded",
-    text: "All of your budget data: accounts, transactions, categories, payees, envelopes and scheduled transactions.",
+    text: "All of your budget data: accounts, transactions, reconciliations, categories, payees, envelopes, budgets and scheduled transactions. Settings, such as your start page, stay on this device.",
   },
   {
     title: "Where it goes",
@@ -18,11 +18,11 @@ export const SYNC_CONSENT_POINTS: { title: string; text: string }[] = [
   },
   {
     title: "Who can read it",
-    text: "Your data is not end-to-end encrypted. The operator of the sync server can read it.",
+    text: "Your data is encrypted in transit and when stored, but not end-to-end encrypted. The person who runs the sync server can read it.",
   },
   {
     title: "Stopping and deleting",
-    text: "You can stop syncing on this device at any time and keep your data here. You can also sign this device out, or delete your data from the server, from this Settings section.",
+    text: "You can stop syncing on this device at any time and keep your data here; the copy on the server stays until you delete it. You can sign this device out, or delete your data from the server, from this Settings section. Deleted data may remain in Cloudflare's backups for up to 7 days.",
   },
 ];
 
