@@ -122,7 +122,8 @@ export const createBrowserApplicationApi = (
     exportPortableData: async () =>
       serializePortableData(
         await createPortableData(database, {
-          applicationVersion: "0.16.3",
+          applicationVersion: __APP_VERSION__,
+          // The first version that reads portable format 1.
           minimumReaderVersion: "0.16.3",
         }),
       ),

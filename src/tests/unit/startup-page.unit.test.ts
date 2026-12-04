@@ -1,4 +1,8 @@
-import { isInAppPath, toStartupPath } from "@/services/startup-page";
+import {
+  isInAppPath,
+  toPortableStartupPage,
+  toStartupPath,
+} from "@/services/startup-page";
 import { describe, expect, it } from "vitest";
 
 describe("startup page", () => {
@@ -38,5 +42,42 @@ describe("startup page", () => {
       expect(toStartupPath(value), String(value)).toBeUndefined();
       expect(isInAppPath(value)).toBe(false);
     }
+  });
+
+  describe("export form", () => {
+    const publicIds = new Map([[7, "acc-7"]]);
+    const portable = (value: unknown) =>
+      toPortableStartupPage(value, (id) => publicIds.get(id));
+
+    it("names an account by its public id", () => {
+      expect(portable("/accounts/7")).toBe("account:acc-7");
+      expect(portable("/accounts/8")).toBeUndefined();
+    });
+
+    it("uses BudgieMac page names where there is one", () => {
+      expect(portable("/budget")).toBe("budget");
+      expect(portable("/")).toBe("accounts");
+      expect(portable("/settings")).toBe("/settings");
+    });
+
+    it("drops values that are not in-app paths", () => {
+      expect(portable("account:acc-7")).toBeUndefined();
+      expect(portable("https://example.com")).toBeUndefined();
+      expect(portable(undefined)).toBeUndefined();
+    });
+
+    it("round-trips through import", () => {
+      const localIds = new Map([["acc-7", 3]]);
+      for (const [stored, expected] of [
+        ["/accounts/7", "/accounts/3"],
+        ["/budget", "/budget"],
+        ["/", "/"],
+      ]) {
+        expect(
+          toStartupPath(portable(stored), (id) => localIds.get(id)),
+          stored,
+        ).toBe(expected);
+      }
+    });
   });
 });

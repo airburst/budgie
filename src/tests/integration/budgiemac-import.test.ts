@@ -232,9 +232,9 @@ describe("BudgieMac export import (SY-045)", () => {
       const data = structuredClone(fixture) as unknown as PortableData;
       data.preferences = { ...data.preferences, startupPage };
       await importPortableData(created.database, await sealPortableData(data));
-      const [settings] = await created.database.query<{ preferences: string }>(
-        { sql: "SELECT preferences FROM settings WHERE id = 1" },
-      );
+      const [settings] = await created.database.query<{ preferences: string }>({
+        sql: "SELECT preferences FROM settings WHERE id = 1",
+      });
       const stored = JSON.parse(settings?.preferences ?? "{}") as {
         startupPage?: string;
       };
@@ -259,10 +259,41 @@ describe("BudgieMac export import (SY-045)", () => {
       );
     });
 
+    it("exports an account start page by public id, for any device", async () => {
+      const publicId = "b0000000-0000-4000-8000-000000000002";
+      const { database } = await importWithStartupPage(`account:${publicId}`);
+      const exported = await createPortableData(database, EXPORT_OPTIONS);
+      expect(exported.preferences.startupPage).toBe(`account:${publicId}`);
+
+      // A device with different local ids opens the same account.
+      const other = createCapabilityDatabase();
+      try {
+        await other.database.execute({
+          sql: "INSERT INTO accounts (name, type, balance, currency) VALUES ('Shifts local ids', 'checking', 0, 'GBP')",
+        });
+        await importPortableData(other.database, exported);
+        const [account] = await other.database.query<{ id: number }>({
+          sql: "SELECT id FROM accounts WHERE public_id = ?",
+          params: [publicId],
+        });
+        const [settings] = await other.database.query<{
+          preferences: string;
+        }>({ sql: "SELECT preferences FROM settings WHERE id = 1" });
+        expect(JSON.parse(settings?.preferences ?? "{}").startupPage).toBe(
+          `/accounts/${account?.id}`,
+        );
+      } finally {
+        other.close();
+      }
+    });
+
     it("drops a start page it cannot use", async () => {
       expect(
-        (await importWithStartupPage("account:00000000-0000-0000-0000-000000000000"))
-          .startupPage,
+        (
+          await importWithStartupPage(
+            "account:00000000-0000-0000-0000-000000000000",
+          )
+        ).startupPage,
       ).toBeUndefined();
       expect(
         (await importWithStartupPage("https://example.com")).startupPage,

@@ -12,7 +12,7 @@ import {
   type NaturalKeyTable,
   type TombstonePayload,
 } from "@/services/tombstone-store";
-import { toStartupPath } from "@/services/startup-page";
+import { toPortableStartupPage, toStartupPath } from "@/services/startup-page";
 import type { Preferences } from "@/types/electron";
 
 export const PORTABLE_FORMAT_VERSION = 1;
@@ -205,9 +205,15 @@ const toPortablePreferences = (
   value: Preferences,
   accountIds: Map<number, string>,
 ): PortablePreferences => {
-  const { accountShortcuts, ...portableValue } = value;
+  const { accountShortcuts, startupPage, ...portableValue } = value;
+  const portableStartupPage = toPortableStartupPage(startupPage, (id) =>
+    accountIds.get(id),
+  );
   return {
     ...portableValue,
+    ...(portableStartupPage === undefined
+      ? {}
+      : { startupPage: portableStartupPage }),
     ...(accountShortcuts
       ? {
           accountShortcuts: accountShortcuts.map((shortcut) => ({
