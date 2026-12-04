@@ -6,7 +6,7 @@
   SY-001 to SY-045 are done. The plan is `.ai-plans/sync-engine.md`, the
   stories are `.ai-plans/sync-stories.md`, the wire contract is
   `sync-server/contract/SPEC.md`.
-- `main` is at `ab59bc6`, released as **v1.1.5** and live on
+- `main` is at `a7d311a`, released as **v1.1.7** and live on
   https://budget.fairhursts.net. Every release since v1.1.0 has a GitHub
   release made from its `CHANGELOG.md` section (see
   `docs/RELEASE_RUNBOOK.md`, step 6).
@@ -17,9 +17,10 @@
   until a user turns it on in Settings > Sync.
 - Staging server: Worker `budgie-sync-staging`, D1 and R2 in the EU, snapshot
   cron `0 3 * * *`, `ALLOWED_ORIGIN` `https://budget.fairhursts.net`. Deployed
-  from `642a900` (free-plan changes below). User `staging-test` holds **real
-  data again** (4,267 rows: 1,545 live, 2,722 deleted) with **two active
-  devices** from the free-plan test; no invite codes are unused.
+  from `3582061` (free-plan changes below, 200-row pull pages). User
+  `staging-test` holds **real data** (1,545 live rows, no deleted rows) with
+  **two active devices** ("Iphone" Started, the Mac joined) from the v1.1.7
+  test; no invite codes are unused.
 - Production (`budgie-sync`) has not been created. No workflow deploys the
   sync server; deploys are by hand from `sync-server/`.
 - CI skips Web Platform (and the Web Deploy PR build) for changes that only
@@ -45,6 +46,8 @@ Fixed and released along the way:
 | 1.1.3   | Exports write the start page as `account:<public id>` / Mac page names, and the real app version (was hard-coded `0.16.3`).                                                        |
 | 1.1.4   | A zero amount (float residue in running balances) showed as a red "-£0.00"; `Amount` now rounds to pence.                                                                          |
 | 1.1.5   | Consent wording reviewed (reconciliations, settings stay local, encryption, server copy until deleted, 7-day backups). Free-plan changes (see below).                              |
+| 1.1.6   | Start uploads live rows and only the deleted rows they refer to (see below).                                                                                                       |
+| 1.1.7   | Start, Join and "Sync now" show a progress panel (spinner, a bar that fills while uploading, items sent or received).                                                              |
 
 ## Free plan (decided 2026-12-04: no Workers Paid)
 
@@ -76,18 +79,26 @@ export matched the server row for row):
 `bun run list-snapshots staging-test --remote --env staging`, then
 `get-snapshot` and import the file, and "Last server backup" in Settings.
 
+## Start skips deleted rows (v1.1.6, tested 2026-12-04)
+
+Start sends live rows plus the deleted rows they refer to (closed repeatedly:
+`src/services/sync/unsent-references.ts`, SPEC 11.1). Unsent deleted rows
+keep `hlc` NULL and `sync_dirty` 0; every push first sends any that a pushed
+row refers to. A full BudgieMac export can be imported and Started as it is.
+
+Test with v1.1.7: cloud data deleted, the iPhone Started again, the Mac
+joined. The server holds 1,545 rows, none deleted (was 4,267 with 2,722
+deleted); the Mac's export matched it row for row. The progress panel showed
+on both devices. Pushes caught by the tail: 2 to 9 ms CPU (median 4), no
+errors. The Mac's export still lists about 2,700 deleted rows: its own data
+that Join replaced, kept locally and never sent.
+
 ## Next
 
-1. **Release "Start skips deleted rows"** (built, not yet released). Start
-   sends live rows plus the deleted rows they refer to (closed repeatedly:
-   `src/services/sync/unsent-references.ts`, SPEC 11.1). Unsent deleted rows
-   keep `hlc` NULL and `sync_dirty` 0; every push first sends any that a
-   pushed row refers to. Test: delete cloud data, Start again and compare
-   with a Join (expect about 1,545 rows on the server, not 4,267).
-2. **Create production:** `wrangler d1 create budgie-sync --jurisdiction eu`,
+1. **Create production:** `wrangler d1 create budgie-sync --jurisdiction eu`,
    the R2 bucket `budgie-sync-snapshots` (EU), apply migrations, deploy. Put the
    real `database_id` in `wrangler.jsonc` locally only (see the rules below).
-3. **Point the app at production:** set the `VITE_SYNC_SERVER_URL` repository
+2. **Point the app at production:** set the `VITE_SYNC_SERVER_URL` repository
    variable to the production Worker's address and cut a release. Devices
    synced to staging will need to connect again with a production code.
 
@@ -125,8 +136,6 @@ the free-plan test): treat its CPU figures as a sample and count rows in D1.
 - Join pulls twice (the free-plan test pulled one 500-row page twice).
 - A Desktop file in iCloud can fail to open with "Resource deadlock
   avoided"; `cat` it to a local copy first.
-- Until the release above, Start uploads every deleted row (2,722 of 4,267
-  in the second staging test).
 - The reconciled-total sum is duplicated in two places.
 - The error text for D1's daily limit is unverified.
 - `syncNow` still returns `ok: true` for a failed cycle (the scheduler relies
