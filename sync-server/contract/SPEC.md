@@ -1271,10 +1271,18 @@ screen.
    set one.
 2. In one local transaction, rewrite every public id that is not a canonical
    lowercase UUID (section 3.1) to a fresh random UUID, keeping every foreign
-   key and transfer link intact, and mark every row in the ten tables dirty and
-   unsealed (deleted rows too).
+   key and transfer link intact, and mark every live row in the ten tables
+   dirty and unsealed. A deleted row is marked only if a marked row refers to
+   it, repeated until no more are added (a transaction in a deleted category,
+   and that category's deleted parent): the server copy must stay closed
+   under references (section 8.6). Other deleted rows, and rows in the
+   tombstone store (section 8.10), stay unsent on the device: Join replaces
+   local data, so no other device can hold them. A client MAY instead send
+   every deleted row; receivers handle both.
 3. Set the cursor to `"0"` and run sync cycles until no dirty rows remain. An
    interrupted upload resumes on the next cycle.
+4. Before each later push, a client that left deleted rows unsent MUST also
+   send any of them that a row it is pushing refers to, as in step 2.
 
 ### 11.2 Join (a later app)
 

@@ -45,6 +45,7 @@ import {
   sealDirtyRows,
 } from "@/services/sync/push";
 import { dirtyTombstones } from "@/services/sync/tombstones";
+import { includeUnsentReferences } from "@/services/sync/unsent-references";
 
 /** What a transport needs besides the request body. */
 export type SyncAuth = { token: string; serverUrl: string | null };
@@ -190,7 +191,10 @@ export const runSyncRound = async (
   const state = await readSyncState(database);
 
   // 10.1 Seal and encode. Sealing is kept even if the rest fails.
+  // Deleted rows left unsent at Start go too if a dirty row now refers to
+  // them (unsent-references.ts).
   const outgoing = await database.transaction(async (transaction) => {
+    await includeUnsentReferences(transaction);
     await sealDirtyRows(transaction, state.deviceId, deps.now());
     return collectDirtyEnvelopes(transaction);
   });

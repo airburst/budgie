@@ -13,7 +13,11 @@
 //      (SPEC.md 5.1), and make the delete fields consistent (5.5). These two
 //      steps, and the check below, live in `normalise.ts`, shared with a
 //      portable import while synced;
-//    - mark every row of the ten tables dirty and unsealed, deleted rows too;
+//    - mark every live row of the ten tables dirty and unsealed. Deleted rows
+//      (and the tombstone store) are left unsent, with no HLC, unless a live
+//      row refers to them (unsent-references.ts): no other device can hold
+//      them, since Join replaces local data. Most of a first upload used to
+//      be such rows (seeded deleted categories, rows an import replaced);
 //    - check that every row now encodes to a valid envelope (the receiver's
 //      check, 8.7), failing with a typed error naming the row otherwise;
 //    - set the cursor to "0" (the "started" marker the engine checks) and
@@ -35,6 +39,10 @@ import {
   validateRowsForSync,
 } from "@/services/sync/normalise";
 import { SYNC_FORMAT_VERSION, toTimestamp } from "@/services/sync/payload";
+import {
+  deletedCondition,
+  includeUnsentReferences,
+} from "@/services/sync/unsent-references";
 import {
   syncNow,
   type SyncNowDeps,
@@ -59,8 +67,10 @@ export type StartPreparation = {
   rewrittenIds: Record<PortableTable, number>;
   /** Rows whose timestamps, dates or delete fields were normalised. */
   normalisedRows: number;
-  /** Rows marked dirty and unsealed (every row of the ten tables). */
+  /** Rows marked dirty and unsealed: live rows, and deleted rows they refer to. */
   markedRows: number;
+  /** Deleted rows (and stored tombstones) left unsent. */
+  unsentDeletedRows: number;
 };
 
 /**
@@ -79,30 +89,40 @@ export const prepareStart = (
       { nowTs, scope: "all" },
     );
     let markedRows = 0;
+    let deletedRows = 0;
     for (const table of PORTABLE_TABLES) {
-      const [count] = await transaction.query<{ count: number }>({
-        sql: `SELECT COUNT(*) AS count FROM ${table}`,
+      const deleted = deletedCondition(table);
+      const live = await transaction.query<{ id: number }>({
+        sql: `UPDATE ${table} SET sync_dirty = 1, sync_unsealed = 1, sync_rev = sync_rev + 1
+          WHERE NOT ${deleted} RETURNING id`,
       });
-      await transaction.execute({
-        sql: `UPDATE ${table} SET sync_dirty = 1, sync_unsealed = 1, sync_rev = sync_rev + 1`,
+      const unsent = await transaction.query<{ id: number }>({
+        sql: `UPDATE ${table} SET hlc = NULL, sync_dirty = 0, sync_unsealed = 0, sync_rev = sync_rev + 1
+          WHERE ${deleted} RETURNING id`,
       });
-      markedRows += Number(count?.count ?? 0);
+      markedRows += live.length;
+      deletedRows += unsent.length;
     }
-
+    // Stored tombstones are never referred to (no synced table refers to
+    // their tables), so none is sent.
     const stored = await transaction.query<{ count: number }>({
       sql: "SELECT COUNT(*) AS count FROM sync_tombstones",
     });
     await transaction.execute({
-      sql: "UPDATE sync_tombstones SET dirty = 1, unsealed = 1",
+      sql: "UPDATE sync_tombstones SET hlc = NULL, dirty = 0, unsealed = 0",
     });
-    markedRows += Number(stored[0]?.count ?? 0);
+    deletedRows += Number(stored[0]?.count ?? 0);
+
+    const referenced = await includeUnsentReferences(transaction);
+    markedRows += referenced;
+    const unsentDeletedRows = deletedRows - referenced;
 
     await validateRowsForSync(transaction, "all");
 
     await transaction.execute({
       sql: "UPDATE sync_state SET cursor = '0', enabled = 1, last_error = NULL WHERE id = 1",
     });
-    return { rewrittenIds, normalisedRows, markedRows };
+    return { rewrittenIds, normalisedRows, markedRows, unsentDeletedRows };
   });
 
 // ---------------------------------------------------------------------------

@@ -11,6 +11,7 @@ import {
   startSync,
   StartRefusedError,
 } from "@/services/sync/start";
+import { joinSync } from "@/services/sync/join";
 import { syncNow } from "@/services/sync/status";
 import {
   createSyncHarness,
@@ -18,6 +19,7 @@ import {
   type SyncHarnessClient,
 } from "@/tests/helpers/sync-harness";
 import { writeTombstone } from "@/services/tombstone-store";
+import { deletedCondition } from "@/services/sync/unsent-references";
 import { afterEach, describe, expect, it } from "vitest";
 
 let harness: SyncHarness | undefined;
@@ -113,11 +115,13 @@ const seedLegacyData = async (client: SyncHarnessClient) => {
   return { current, savings, leg: leg.id, counterLeg: leg.transferTransactionId, deleted: plain.id, categoryId };
 };
 
+type LocalRow = { tbl: string; id: number; public_id: string; hlc: string | null; deleted: number; sync_dirty: number; sync_unsealed: number };
+
 const allRows = async (client: SyncHarnessClient) => {
-  const rows: Array<{ tbl: string; id: number; public_id: string; sync_dirty: number; sync_unsealed: number }> = [];
+  const rows: LocalRow[] = [];
   for (const table of PORTABLE_TABLES) {
-    const found = await client.database.query<{ id: number; public_id: string; sync_dirty: number; sync_unsealed: number }>({
-      sql: `SELECT id, public_id, sync_dirty, sync_unsealed FROM ${table}`,
+    const found = await client.database.query<Omit<LocalRow, "tbl">>({
+      sql: `SELECT id, public_id, hlc, ${deletedCondition(table)} AS deleted, sync_dirty, sync_unsealed FROM ${table}`,
     });
     rows.push(...found.map((row) => ({ tbl: table, ...row })));
   }
@@ -136,7 +140,7 @@ const stateOf = (client: SyncHarnessClient) =>
   );
 
 describe("Start: local preparation", () => {
-  it("rewrites every non-UUID id in one go, keeping foreign keys and transfer links, and marks every row dirty", async () => {
+  it("rewrites every non-UUID id in one go, keeping foreign keys and transfer links, and marks every live row dirty", async () => {
     const { clients } = await fresh();
     const a = clients[0] as SyncHarnessClient;
     const seeded = await seedLegacyData(a);
@@ -147,13 +151,21 @@ describe("Start: local preparation", () => {
 
     const prepared = await prepareStart(a.database, { now: () => a.clock.now });
     expect(Object.values(prepared.rewrittenIds).reduce((s, n) => s + n, 0)).toBe(nonUuid.length);
-    expect(prepared.markedRows).toBe(before.length);
+    const deleted = before.filter((row) => row.deleted === 1).length;
+    expect(deleted).toBeGreaterThanOrEqual(2); // the transaction and category deleted above
+    expect(prepared.markedRows).toBe(before.length - deleted);
+    expect(prepared.unsentDeletedRows).toBe(deleted);
 
     const after = await allRows(a);
     expect(after).toHaveLength(before.length);
     for (const row of after) {
       expect(row.public_id).toMatch(UUID_PATTERN);
-      expect(row).toMatchObject({ sync_dirty: 1, sync_unsealed: 1 });
+      // Deleted rows nothing refers to stay on the device, unsent.
+      expect(row).toMatchObject(
+        row.deleted === 1
+          ? { hlc: null, sync_dirty: 0, sync_unsealed: 0 }
+          : { sync_dirty: 1, sync_unsealed: 1 },
+      );
     }
     // Canonical ids are kept; the others are new and distinct.
     const byKey = new Map(before.map((row) => [`${row.tbl}/${row.id}`, row.public_id]));
@@ -225,7 +237,7 @@ describe("Start: local preparation", () => {
 });
 
 describe("Start: rows held in the tombstone store", () => {
-  it("gives stored rows canonical ids, follows rewritten references and marks them to send", async () => {
+  it("gives stored rows canonical ids, follows rewritten references and leaves them unsent", async () => {
     const { clients } = await fresh();
     const a = clients[0] as SyncHarnessClient;
     const category = await one<{ id: number }>(a, "SELECT id FROM categories LIMIT 1");
@@ -248,11 +260,11 @@ describe("Start: rows held in the tombstone store", () => {
     await prepareStart(a.database, { now: () => a.clock.now });
 
     const renamed = await one<{ public_id: string }>(a, "SELECT public_id FROM categories WHERE id = ?", [category.id]);
-    const stored = await one<{ public_id: string; dirty: number; unsealed: number; payload: string }>(
+    const stored = await one<{ public_id: string; hlc: string | null; dirty: number; unsealed: number; payload: string }>(
       a, "SELECT * FROM sync_tombstones",
     );
     expect(stored.public_id).toMatch(UUID_PATTERN);
-    expect(stored).toMatchObject({ dirty: 1, unsealed: 1 });
+    expect(stored).toMatchObject({ dirty: 0, unsealed: 0, hlc: null });
     expect(JSON.parse(stored.payload)).toMatchObject({
       publicId: stored.public_id,
       categoryPublicId: renamed.public_id,
@@ -261,7 +273,7 @@ describe("Start: rows held in the tombstone store", () => {
 });
 
 describe("Start: first upload", () => {
-  it("uploads every row, deleted ones included, with no non-UUID id on the server", async () => {
+  it("uploads every live row and no unreferenced deleted row, with no non-UUID id on the server", async () => {
     const h = await fresh();
     const a = h.clients[0] as SyncHarnessClient;
     await seedLegacyData(a);
@@ -270,10 +282,10 @@ describe("Start: first upload", () => {
     expect(result.status.lastSyncedAt).not.toBeNull();
 
     const local = await allRows(a);
+    const live = local.filter((row) => row.deleted === 0);
     const server = serverRows(h);
-    expect(server).toHaveLength(local.length);
     expect(server.map((row) => `${row.tbl}/${row.public_id}`).sort()).toEqual(
-      local.map((row) => `${row.tbl}/${row.public_id}`).sort(),
+      live.map((row) => `${row.tbl}/${row.public_id}`).sort(),
     );
     for (const row of server) {
       expect(row.public_id).toMatch(UUID_PATTERN);
@@ -282,7 +294,7 @@ describe("Start: first upload", () => {
         if (field.endsWith("PublicId") && value !== null) expect(value).toMatch(UUID_PATTERN);
       }
     }
-    expect(server.filter((row) => row.deleted === 1).length).toBeGreaterThanOrEqual(2);
+    expect(server.filter((row) => row.deleted === 1)).toEqual([]);
     expect(local.every((row) => row.sync_dirty === 0)).toBe(true);
   });
 
@@ -298,7 +310,9 @@ describe("Start: first upload", () => {
     }
     await startSync(a.database, a.deps(), { hasData: false });
     expect(a.requests.filter((r) => r.push.length > 0).length).toBeGreaterThanOrEqual(2);
-    expect(serverRows(h)).toHaveLength((await allRows(a)).length);
+    expect(serverRows(h)).toHaveLength(
+      (await allRows(a)).filter((row) => row.deleted === 0).length,
+    );
     expect((await allRows(a)).every((row) => row.sync_dirty === 0)).toBe(true);
   });
 
@@ -312,10 +326,12 @@ describe("Start: first upload", () => {
       a.failRequest(stage, { skip: 2 });
       const { status } = await startSync(a.database, deps, { hasData: false });
       expect(status).toMatchObject({ state: "offline", enabled: true, lastSyncedAt: null });
-      expect(status.pendingCount).toBe((await allRows(a)).length);
+      const liveCount = async () =>
+        (await allRows(a)).filter((row) => row.deleted === 0).length;
+      expect(status.pendingCount).toBe(await liveCount());
       const stored = serverRows(h).length;
       expect(stored).toBeGreaterThan(0);
-      expect(stored).toBeLessThan((await allRows(a)).length);
+      expect(stored).toBeLessThan(await liveCount());
       expect(await a.cursor()).toBe("0");
 
       // Any later cycle finishes the job; ids are not rewritten again.
@@ -323,7 +339,7 @@ describe("Start: first upload", () => {
       expect(await syncNow(a.database, deps)).toMatchObject({ state: "synced", pendingCount: 0 });
       const local = await allRows(a);
       expect(local.map((row) => row.public_id)).toEqual(ids);
-      expect(serverRows(h)).toHaveLength(local.length);
+      expect(serverRows(h)).toHaveLength(await liveCount());
       expect(local.every((row) => row.sync_dirty === 0)).toBe(true);
     },
   );
@@ -395,5 +411,78 @@ describe("push guard", () => {
     });
     expect(a.requests).toHaveLength(sent);
     expect(await one(a, "SELECT sync_dirty FROM accounts WHERE id = ?", [account])).toEqual({ sync_dirty: 1 });
+  });
+});
+
+describe("Start: deleted rows that live rows refer to", () => {
+  /** Live rows of every table as `tbl/publicId` -> payload, for comparing two devices. */
+  const liveRows = async (client: SyncHarnessClient) => {
+    const rows = new Map<string, unknown>();
+    for (const table of PORTABLE_TABLES) {
+      for (const row of await client.rows(table)) {
+        if (row.payload.deletedAt === null) rows.set(`${table}/${row.publicId}`, row.payload);
+      }
+    }
+    return rows;
+  };
+
+  it("uploads a deleted category chain a live transaction refers to, so a Join applies", async () => {
+    const h = await fresh(2);
+    const [a, b] = h.clients as [SyncHarnessClient, SyncHarnessClient];
+    const account = await newAccount(a, "Current");
+    const [parent] = await a.services.categories.create({ name: "Old group", expenseType: "expense", parentId: null });
+    if (!parent) throw new Error("not created");
+    const [child] = await a.services.categories.create({ name: "Old child", expenseType: "expense", parentId: parent.id });
+    if (!child) throw new Error("not created");
+    await a.services.transactions.create({
+      accountId: account, categoryId: child.id, date: "2026-11-20", payee: "Tesco",
+      amount: -5, notes: null, cleared: false,
+    });
+    const [lonely] = await a.services.categories.create({ name: "Unused", expenseType: "expense", parentId: null });
+    if (!lonely) throw new Error("not created");
+    // Deleted as an old app would leave them: the transaction keeps its category.
+    for (const id of [child.id, parent.id, lonely.id]) {
+      await raw(a, "UPDATE categories SET deleted = 1, deleted_at = '2026-11-21 08:00:00' WHERE id = ?", [id]);
+    }
+
+    const { prepared, status } = await startSync(a.database, a.deps(), { hasData: false });
+    expect(status).toMatchObject({ state: "synced", pendingCount: 0 });
+    expect(prepared.unsentDeletedRows).toBe(1);
+
+    const sentDeleted = serverRows(h).filter((row) => row.deleted === 1).map((row) => row.public_id).sort();
+    expect(sentDeleted).toEqual(
+      [await a.publicIdOf("categories", child.id), await a.publicIdOf("categories", parent.id)].sort(),
+    );
+    expect(await a.row("categories", await a.publicIdOf("categories", lonely.id))).toMatchObject({ hlc: null, dirty: false });
+
+    await joinSync(b.database, b.deps());
+    expect(await liveRows(b)).toEqual(await liveRows(a));
+  });
+
+  it("sends an unsent deleted row once a live row comes to refer to it", async () => {
+    const h = await fresh(2);
+    const [a, b] = h.clients as [SyncHarnessClient, SyncHarnessClient];
+    const account = await newAccount(a, "Current");
+    const [category] = await a.services.categories.create({ name: "Gone", expenseType: "expense", parentId: null });
+    const [tx] = await a.services.transactions.create({
+      accountId: account, categoryId: null, date: "2026-11-20", payee: "Tesco",
+      amount: -5, notes: null, cleared: false,
+    });
+    if (!category || !tx) throw new Error("not created");
+    await raw(a, "UPDATE categories SET deleted = 1, deleted_at = '2026-11-21 08:00:00' WHERE id = ?", [category.id]);
+    await startSync(a.database, a.deps(), { hasData: false });
+    const publicId = await a.publicIdOf("categories", category.id);
+    expect(serverRows(h).map((row) => row.public_id)).not.toContain(publicId);
+
+    // A user edit (through the triggers) pointing at the deleted category.
+    await a.database.execute({
+      sql: "UPDATE transactions SET category_id = ? WHERE id = ?",
+      params: [category.id, tx.id],
+    });
+    expect(await syncNow(a.database, a.deps())).toMatchObject({ state: "synced", pendingCount: 0 });
+    expect(serverRows(h).find((row) => row.public_id === publicId)).toMatchObject({ deleted: 1 });
+
+    await joinSync(b.database, b.deps());
+    expect(await liveRows(b)).toEqual(await liveRows(a));
   });
 });

@@ -78,10 +78,12 @@ export matched the server row for row):
 
 ## Next
 
-1. **Do not upload deleted rows on Start** (proposed story): 64% of the
-   staging rows are deleted rows no other device ever had. Skipping rows the
-   server has never seen cuts upload, storage, Join and snapshots by about
-   two thirds.
+1. **Release "Start skips deleted rows"** (built, not yet released). Start
+   sends live rows plus the deleted rows they refer to (closed repeatedly:
+   `src/services/sync/unsent-references.ts`, SPEC 11.1). Unsent deleted rows
+   keep `hlc` NULL and `sync_dirty` 0; every push first sends any that a
+   pushed row refers to. Test: delete cloud data, Start again and compare
+   with a Join (expect about 1,545 rows on the server, not 4,267).
 2. **Create production:** `wrangler d1 create budgie-sync --jurisdiction eu`,
    the R2 bucket `budgie-sync-snapshots` (EU), apply migrations, deploy. Put the
    real `database_id` in `wrangler.jsonc` locally only (see the rules below).
@@ -123,9 +125,8 @@ the free-plan test): treat its CPU figures as a sample and count rows in D1.
 - Join pulls twice (the free-plan test pulled one 500-row page twice).
 - A Desktop file in iCloud can fail to open with "Resource deadlock
   avoided"; `cat` it to a local copy first.
-- Start uploads deleted rows, including the 63 seeded deleted categories and,
-  after an import, the replaced local rows (2,722 in the second staging test;
-  see Next, item 2).
+- Until the release above, Start uploads every deleted row (2,722 of 4,267
+  in the second staging test).
 - The reconciled-total sum is duplicated in two places.
 - The error text for D1's daily limit is unverified.
 - `syncNow` still returns `ok: true` for a failed cycle (the scheduler relies
