@@ -3,8 +3,8 @@
 ## Where things stand
 
 - The sync engine is built, released and tested against staging. Stories
-  SY-001 to SY-045 are done. The plan is `.ai-plans/sync-engine.md`, the
-  stories are `.ai-plans/sync-stories.md`, the wire contract is
+  SY-001 to SY-045 are done (their story file is deleted; see git history).
+  The plan is `.ai-plans/sync-engine.md`, the wire contract is
   `sync-server/contract/SPEC.md`.
 - `main` is at `a7d311a`, released as **v1.1.7** and live on
   https://budget.fairhursts.net. Every release since v1.1.0 has a GitHub
@@ -212,7 +212,6 @@ the free-plan test): treat its CPU figures as a sample and count rows in D1.
   and carry on through the BudgieMac M10 stories without asking.
 - Use `workers.dev`; do not move the domain's DNS to Cloudflare. Keep the EU
   jurisdiction.
-- Never run prettier on `.ai-plans/sync-stories.md`.
 - The rest is in `CLAUDE.md` (lint and type checks, changesets, no
   `DROP TABLE`, rebuild `public/services.js` and `public/db.js` after service
   or schema changes, `verify:web` and `test:e2e` for web changes).

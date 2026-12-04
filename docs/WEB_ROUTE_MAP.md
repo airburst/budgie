@@ -63,4 +63,4 @@ The shell also owns navigation, account switching, update actions, and global
 menus. Data-entry, details, confirmation and information surfaces render through
 `ResponsiveOverlay` (drawer below 768px, dialog above) or the shared
 `ConfirmDialog`; the navigation `Sheet`, popovers and menus are the intentional
-exceptions listed in `docs/PHASE5_UX_PLAN.md`.
+exceptions.

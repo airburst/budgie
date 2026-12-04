@@ -420,7 +420,8 @@ R2 snapshot details:
 
 ## 11. Delivery order
 
-Stories for steps 1 to 6 are in `.ai-plans/sync-stories.md`.
+Steps 1 to 6 are done (stories SY-001 to SY-045; the story file was deleted
+once they were finished, see git history).
 
 1. Freeze Electron: stop releases (`release.yml` no longer runs on tags; the
    web deploy is already its own workflow) and mark it deprecated in the docs.

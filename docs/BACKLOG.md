@@ -7,8 +7,7 @@ Not scheduled. Pick items up deliberately; each needs its own change.
 - Mixed-currency totals are summed without exchange rates; review before real
   multi-currency support.
 - Credit-card sign convention is unchanged pending clarification.
-- Rename "Subscriptions" to "Scheduled payments" (decision D9 in
-  `docs/PHASE5_UX_PLAN.md`).
+- Rename "Subscriptions" to "Scheduled payments".
 - Web QIF import: hidden on web because there is no file-picker adapter. A
   separate slice if wanted.
 

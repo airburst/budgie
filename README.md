@@ -105,4 +105,4 @@ xattr -d com.apple.quarantine /Applications/Budgie.app
 - [Release runbook](docs/RELEASE_RUNBOOK.md)
 - [Manual checklist](docs/PHASE4_MANUAL_CHECKLIST.md)
 - [Backlog and open decisions](docs/BACKLOG.md)
-- [Web target plan](docs/WEB_TARGET_PLAN.md), [route map](docs/WEB_ROUTE_MAP.md), [Phase 5 UX plan](docs/PHASE5_UX_PLAN.md), [hosted sync plan (future)](docs/SYNC_ENGINE_PLAN.md)
+- [Route map](docs/WEB_ROUTE_MAP.md), [hosted sync plan (future)](docs/SYNC_ENGINE_PLAN.md)
