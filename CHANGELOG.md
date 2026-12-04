@@ -1,5 +1,22 @@
 # budgie
 
+## 1.1.0
+
+### Minor Changes
+
+- a652f17: Add optional sync to the web app. In Settings you can turn on sync after reading what is uploaded and where, connect with a code, and then start or join your cloud data. A Sync now button shows the last sync, pending changes and any error, and a small header indicator shows whether you are up to date. Sync is off by default and nothing is sent until you turn it on.
+- f5186cc: Sync settings: add another device with a short code, see and remove connected devices, and stop syncing in three clearly separate ways (disable on this device, sign out this device, or delete your cloud data). A half-set-up device can now be cancelled.
+- 30e46d3: Sync: download a backup from the Sync section, a warning before a portable import overwrites every device, toasts for sync problems (clock ahead, app too old, device disconnected, daily limit), and a "review reconciliation" notice for accounts that no longer add up after a sync
+
+### Patch Changes
+
+- e6920e5: Closing a forecast row's details on a phone no longer occasionally leaves the closed drawer in place, holding focus, and a sync server that is rate limiting now reports it to the web app instead of looking unreachable
+- 4e3332a: Importing a data file that carries no preferences now keeps your existing settings, and any account shortcuts whose account is gone are dropped instead of pointing at the wrong account
+- 2acd29d: Importing a data file keeps each row's last-updated time as the file gives it, including subcategories and transfers, which previously took the time of the import
+- e5425b8: Importing a data file no longer fails when it has a payee, budget allocation or envelope category with the same name or month as one already on this device; the replaced local entry is kept as deleted.
+- fcbd865: Re-creating a payee or a monthly budget allocation that was deleted earlier no longer fails or leaves it hidden; quick fill also fills a month whose allocation was deleted.
+- 16e1b04: "Sync now" in Settings > Sync shows an error when the sync could not complete (offline, server error and similar) instead of appearing to succeed. Web builds can now point at a sync server set in CI.
+
 ## 1.0.2
 
 ### Patch Changes
