@@ -1,5 +1,12 @@
 # budgie
 
+## 1.1.5
+
+### Patch Changes
+
+- dca8954: Clearer sync consent wording: lists reconciliations and budgets, says settings stay on the device, explains encryption, and says the server copy stays until deleted (backups up to 7 days)
+- 642a900: Sync sends changes in smaller batches and splits a batch the server cannot finish, so a large first upload works within the sync server's limits. Settings > Sync shows when the server last backed up your data, and warns if that was more than 2 days ago.
+
 ## 1.1.4
 
 ### Patch Changes
