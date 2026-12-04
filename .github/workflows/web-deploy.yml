@@ -2,6 +2,12 @@ name: Web Deploy
 
 on:
   pull_request:
+    # Docs-only changes skip the checks; tag and manual builds always run.
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - ".ai-plans/**"
+      - ".changeset/**"
   push:
     tags:
       - "v*"

@@ -2,9 +2,20 @@ name: Web Platform
 
 on:
   pull_request:
+    # Docs-only changes skip the checks; v* tags always run them (workflow_call).
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - ".ai-plans/**"
+      - ".changeset/**"
   push:
     branches:
       - main
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - ".ai-plans/**"
+      - ".changeset/**"
   workflow_call:
 
 permissions:
