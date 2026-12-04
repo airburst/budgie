@@ -12,6 +12,7 @@ import {
   type NaturalKeyTable,
   type TombstonePayload,
 } from "@/services/tombstone-store";
+import { toStartupPath } from "@/services/startup-page";
 import type { Preferences } from "@/types/electron";
 
 export const PORTABLE_FORMAT_VERSION = 1;
@@ -1259,9 +1260,18 @@ export const importPreferences = async (
 
   if (Object.keys(preferences).length > 0) {
     const ids = new Map(accounts.map((row) => [row.public_id, row.id]));
-    const { accountShortcuts, ...rest } = preferences;
+    const { accountShortcuts, startupPage, ...rest } = preferences;
+    const liveIds = new Map(
+      accounts
+        .filter((row) => row.deleted_at === null)
+        .map((row) => [row.public_id.toLowerCase(), row.id]),
+    );
+    const startupPath = toStartupPath(startupPage, (publicId) =>
+      liveIds.get(publicId.toLowerCase()),
+    );
     const local: Preferences = {
       ...rest,
+      ...(startupPath === undefined ? {} : { startupPage: startupPath }),
       ...(accountShortcuts
         ? {
             accountShortcuts: accountShortcuts.flatMap((shortcut) => {

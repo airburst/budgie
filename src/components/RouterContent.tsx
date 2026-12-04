@@ -1,4 +1,5 @@
 import { usePreferences } from "@/hooks/usePreferences";
+import { toStartupPath } from "@/services/startup-page";
 import { lazy, Suspense, useEffect, useRef } from "react";
 import { Route, Routes, useLocation, useNavigate } from "react-router";
 
@@ -23,16 +24,21 @@ function StartupNavigator() {
   const location = useLocation();
   const navigated = useRef(false);
 
+  // Only an in-app path is followed: a stored value the router reads as an
+  // external URL (BudgieMac's `account:<UUID>`) would throw and blank the app.
+  const startupPath = toStartupPath(preferences.startupPage);
+
   useEffect(() => {
     if (
       !navigated.current &&
-      preferences.startupPage &&
+      startupPath &&
+      startupPath !== "/" &&
       location.pathname === "/"
     ) {
       navigated.current = true;
-      navigate(preferences.startupPage, { replace: true });
+      navigate(startupPath, { replace: true });
     }
-  }, [preferences.startupPage, location.pathname, navigate]);
+  }, [startupPath, location.pathname, navigate]);
 
   return null;
 }

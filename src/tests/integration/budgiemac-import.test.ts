@@ -6,6 +6,7 @@ import {
   createPortableData,
   PORTABLE_COLLECTIONS,
   PORTABLE_TABLES,
+  sealPortableData,
   type PortableData,
 } from "@/services/portable-data";
 import { importPortableData } from "@/services/portable-import";
@@ -222,5 +223,50 @@ describe("BudgieMac export import (SY-045)", () => {
       sql: "SELECT enabled, cursor FROM sync_state WHERE id = 1",
     });
     expect(state).toMatchObject({ enabled: 1, cursor: "0" });
+  });
+
+  describe("startup page", () => {
+    const importWithStartupPage = async (startupPage: string) => {
+      const created = createCapabilityDatabase();
+      close = created.close;
+      const data = structuredClone(fixture) as unknown as PortableData;
+      data.preferences = { ...data.preferences, startupPage };
+      await importPortableData(created.database, await sealPortableData(data));
+      const [settings] = await created.database.query<{ preferences: string }>(
+        { sql: "SELECT preferences FROM settings WHERE id = 1" },
+      );
+      const stored = JSON.parse(settings?.preferences ?? "{}") as {
+        startupPage?: string;
+      };
+      return { database: created.database, startupPage: stored.startupPage };
+    };
+
+    it("maps a Mac account start page to the local account path", async () => {
+      const publicId = "b0000000-0000-4000-8000-000000000002";
+      const { database, startupPage } = await importWithStartupPage(
+        `account:${publicId.toUpperCase()}`,
+      );
+      const [account] = await database.query<{ id: number }>({
+        sql: "SELECT id FROM accounts WHERE public_id = ?",
+        params: [publicId],
+      });
+      expect(startupPage).toBe(`/accounts/${account?.id}`);
+    });
+
+    it("maps a Mac page name to its web path", async () => {
+      expect((await importWithStartupPage("budget")).startupPage).toBe(
+        "/budget",
+      );
+    });
+
+    it("drops a start page it cannot use", async () => {
+      expect(
+        (await importWithStartupPage("account:00000000-0000-0000-0000-000000000000"))
+          .startupPage,
+      ).toBeUndefined();
+      expect(
+        (await importWithStartupPage("https://example.com")).startupPage,
+      ).toBeUndefined();
+    });
   });
 });
