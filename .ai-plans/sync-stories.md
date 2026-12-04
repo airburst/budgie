@@ -834,4 +834,13 @@ Acceptance:
   PWA, Start sync against staging, confirm the row counts on the server.
 - [manual] A second browser joins and matches. This staging data is test
   data only and is deleted before go-live.
-Status: todo
+Status: done (2026-12-04). v1.1.3 against staging. The iPhone PWA imported a
+real BudgieMac export and Started (2,894 rows on the server; live: 3
+accounts, 955 transactions, 185 payees, 74 categories). Chrome on the Mac
+mini joined and its export matched the server row for row. Adds and deletes
+synced both ways. Cloud data was then deleted from the phone: 0 rows, 0
+snapshots, data epoch 3, all four devices revoked. Found and fixed on the
+way: v1.0.2's import failed on payee names (fixed on main, released as
+1.1.0); a BudgieMac `account:<UUID>` start page blanked the app (1.1.1),
+which led to an error boundary (1.1.2) and portable start pages in
+exports (1.1.3); "Sync now" hid failed cycles (1.1.0).
