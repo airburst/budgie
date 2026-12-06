@@ -2,7 +2,8 @@ name: Web Platform
 
 on:
   pull_request:
-    # Docs-only changes skip the checks; v* tags always run them (workflow_call).
+    # Docs-only changes skip the checks. A v* tag deploys only after this
+    # workflow passed on main for the tagged commit (see web-deploy.yml).
     paths-ignore:
       - "**/*.md"
       - "docs/**"

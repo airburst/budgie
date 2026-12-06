@@ -30,7 +30,10 @@ Rules enforced by the workflows:
 2. On `main`: `bun run version` (consumes changesets), then commit
    `package.json`, `CHANGELOG.md`, `.changeset` as "Bump version" and push.
 3. `bun run release` tags `v<version>` and pushes it.
-4. Watch **Web Deploy** (checks → production).
+4. Watch **Web Deploy**. It builds the production bundle, waits for the
+   **Web Platform** checks that the push to `main` started for the same commit
+   (they are not run again), then deploys. Tag a commit those checks ran on:
+   a docs-only commit skips them and the deploy refuses it.
 5. Verify https://budget.fairhursts.net: response headers (COOP/COEP/CSP),
    offline reload, service-worker update prompt on the next release, install
    to home screen (see PHASE4_MANUAL_CHECKLIST.md "Home screen icon and name").
