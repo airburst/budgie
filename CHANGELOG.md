@@ -1,5 +1,11 @@
 # budgie
 
+## 1.2.0
+
+### Minor Changes
+
+- 06ba48b: Sync now uses the live Budgie sync server instead of the test server. Sign out of sync and connect again with a code from a device already on the live server.
+
 ## 1.1.7
 
 ### Patch Changes
