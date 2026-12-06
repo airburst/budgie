@@ -54,6 +54,8 @@ function restoreFocusToPageHeading() {
 }
 
 function focusPageHeadingIfFocusLost() {
+  // The timer can outlive the page (a test's DOM torn down within 50 ms).
+  if (typeof document === "undefined") return;
   const active = document.activeElement;
   if (active && active !== document.body) return;
   const heading =
