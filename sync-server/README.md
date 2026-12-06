@@ -153,6 +153,14 @@ bunx wrangler deploy
 bun run add-user <name> --remote
 ```
 
+From the Budgie root, two shortcuts act on production (add `--env staging`
+for staging). Quote a name with spaces. Each prints a one-time invite code.
+
+```
+bun run sync:add-user "<name>"   # new user, with their first invite
+bun run sync:invite "<name>"     # another invite for an existing user
+```
+
 ## Staging (deployed 2026-11-22)
 
 `https://budgie-sync-staging.mark-fairhurst.workers.dev`, D1

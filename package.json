@@ -25,6 +25,8 @@
     "db:migrate": "drizzle-kit generate",
     "db:seed": "bun run src/main/db/seeds/accounts.ts",
     "export:portable": "bun run scripts/export-portable.ts",
+    "sync:add-user": "cd sync-server && bun run add-user --remote",
+    "sync:invite": "cd sync-server && bun run new-invite --remote",
     "changeset": "changeset",
     "version": "changeset version",
     "release": "bash scripts/release.sh"
