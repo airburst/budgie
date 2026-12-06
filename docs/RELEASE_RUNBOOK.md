@@ -8,18 +8,19 @@ or install from it.
 
 ## Pipelines
 
-| Trigger                                      | Workflow     | Result                                                                        |
-| -------------------------------------------- | ------------ | ----------------------------------------------------------------------------- |
-| Pull request                                 | Web Deploy   | Build + verify only (no deploy)                                               |
-| Manual (Actions → Web Deploy → Run workflow) | Web Deploy   | Build the selected branch, deploy preview alias (defaults to the branch name) |
-| `v*` tag                                     | Web Deploy   | Tag-on-main check, lint/types/unit/e2e, build + verify, **production** deploy |
-| Manual (Release workflow)                    | Release      | Frozen Electron build; not part of releases, never runs on tags               |
-| PR / push to `main`                          | Web Platform | lint, types, unit, e2e                                                        |
+| Trigger                                      | Workflow     | Result                                                                             |
+| -------------------------------------------- | ------------ | ---------------------------------------------------------------------------------- |
+| Pull request                                 | Web Deploy   | Build + verify only (no deploy)                                                    |
+| Manual (Actions → Web Deploy → Run workflow) | Web Deploy   | Build the selected branch, deploy preview alias (defaults to the branch name)      |
+| `v*` tag                                     | Web Deploy   | Tag-on-main check, wait for `main`'s checks, build + verify, **production** deploy |
+| Manual (Release workflow)                    | Release      | Frozen Electron build; not part of releases, never runs on tags                    |
+| PR / push to `main`                          | Web Platform | lint, types, unit, e2e                                                             |
 
 Rules enforced by the workflows:
 
 - A `v*` tag must be an ancestor of `origin/main`, before production deploy.
-- Production Pages deploys only after lint, check-types, unit and e2e pass.
+- Production Pages deploys only after lint, check-types, unit and e2e passed
+  on `main` for the tagged commit.
 - Manual preview refuses `project=budgie-web` with alias `main`.
 - Releases are web-only. Electron is frozen and no longer built or published on
   tags; the web build reads the version from `package.json`.
@@ -36,7 +37,7 @@ Rules enforced by the workflows:
    a docs-only commit skips them and the deploy refuses it.
 5. Verify https://budget.fairhursts.net: response headers (COOP/COEP/CSP),
    offline reload, service-worker update prompt on the next release, install
-   to home screen (see PHASE4_MANUAL_CHECKLIST.md "Home screen icon and name").
+   to home screen (see `MANUAL_CHECKS.md`, "Home screen icon and name").
 6. Create the GitHub release from the version's `CHANGELOG.md` section (no
    assets; releases are web-only):
 
@@ -55,6 +56,9 @@ Rules enforced by the workflows:
 - `v1.1.0` (2026-12-04): first web-only release with a GitHub release (notes
   from `CHANGELOG.md`, no assets). Builds point at the staging sync server via
   the `VITE_SYNC_SERVER_URL` repository variable.
+- `v1.2.0` (2026-12-06): builds point at the production sync server; sync went
+  live with BudgieMac (`docs/SYNC.md`). The last release whose tag re-ran the
+  checks.
 
 Electron releases stopped after the web-only switch; the last Electron build is
 `v1.0.2`.

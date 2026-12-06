@@ -11,16 +11,17 @@ native Mac app (`../budgie-mac`).
 IPC). It gets no new features, no releases and no sync. Its code and tests stay
 in the repo, and existing IPC channels keep parity with the web API.
 
-Both run the same UI and the same domain services. Local-first: data lives on
-the device and the app works fully offline. Sync is optional and off by
-default. It is available in the web PWA only, and only in a build that sets
-`VITE_SYNC_SERVER_URL`. The user turns it on in Settings > Sync after a consent
-screen (what is uploaded, Cloudflare EU, 30-day daily snapshots, that the server
-operator can read the data, how to stop or delete). Until then the app makes no
-request to the sync server. Portable export/import still moves data by hand.
+The web app and Electron run the same UI and the same domain services.
+Local-first: data lives on the device and the app works fully offline.
+Portable export/import moves data by hand between any of the apps.
+
+**Sync** (live since 2026-12-06) is optional and off by default. The web PWA
+and BudgieMac each opt in after a consent screen and then sync through a
+Cloudflare Worker (`sync-server/`); until then an app makes no request to the
+sync server. The web build has sync only when `VITE_SYNC_SERVER_URL` is set.
 The UI reaches sync only through `getSyncApi()` (`src/platform/sync-api.ts`),
-which answers "unsupported" on Electron. See `.ai-plans/sync-engine.md` for the
-design and `sync-server/contract/SPEC.md` for the protocol.
+which answers "unsupported" on Electron. See `docs/SYNC.md`, and
+`sync-server/contract/SPEC.md` for the protocol.
 
 ---
 
@@ -30,12 +31,14 @@ design and `sync-server/contract/SPEC.md` for the protocol.
 src/                       Renderer (Vite + React) — all UI, both platforms
   platform/                ApplicationAPI + DatabaseCapability contracts (platform-neutral)
   services/                Async domain services (accounts, transactions, budgets, ...)
+  services/sync/           Sync engine: clocks, codec, push/pull, apply, merge rules
   web/                     Browser runtime: worker database, migrations, instance lock
 public/electron.js         Electron main process (CJS) — window, DB, backups, updates
 public/preload.js          Preload — contextBridge exposes window.api
 public/ipc/                IPC handlers
 public/services.js         Built CJS bundle of src/services for Electron (committed)
 public/services-adapter.js better-sqlite3 -> DatabaseCapability adapter
+sync-server/               Sync server (Cloudflare Worker, D1, R2) and the contract
 ```
 
 The renderer talks only to `window.api` (type `ApplicationAPI`,
@@ -83,7 +86,9 @@ Channel naming: `<entity>:<verb>` — e.g. `accounts:getAll`, `transactions:crea
   COOP/COEP (required for OPFS/WASM workers), referrer/permissions policies,
   `no-cache` on `sw.js`/`index.html`, immutable cache on `/assets/*`.
 - **No** analytics, remote logging, third-party scripts or CDN runtime assets.
-- Clearing site data deletes the local database; no encryption at rest.
+  The only server the app may contact is the sync server, after consent.
+- Clearing site data deletes the local database; no encryption at rest. The
+  sync token is stored in that database.
 
 ---
 
@@ -95,21 +100,23 @@ Channel naming: `<entity>:<verb>` — e.g. `accounts:getAll`, `transactions:crea
 
 ### Tables
 
-| Table                    | Purpose                                                         |
-| ------------------------ | --------------------------------------------------------------- |
-| `accounts`               | Bank, credit card, loan, investment, cash accounts              |
-| `categories`             | Hierarchical categories (parent/child, expense/income/transfer) |
-| `transactions`           | All transactions; linked transfers via `transferTransactionId`  |
-| `accountReconciliations` | Reconciliation checkpoint records                               |
-| `scheduledTransactions`  | Recurring transactions (RRule-based)                            |
-| `settings`               | User preferences (JSON blob)                                    |
-| `payees`                 | Payee auto-complete with default category/amount                |
-| `envelopes`              | Budget envelopes                                                |
-| `envelopeCategories`     | Maps categories → envelopes                                     |
-| `budgetAllocations`      | Monthly assigned amounts per envelope                           |
-| `budgetTransfers`        | Transfers between envelopes within a month                      |
+| Table                    | Purpose                                                                                                     |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| `accounts`               | Bank, credit card, loan, investment, cash accounts                                                          |
+| `categories`             | Hierarchical categories (parent/child, expense/income/transfer)                                             |
+| `transactions`           | All transactions; linked transfers via `transferTransactionId`                                              |
+| `accountReconciliations` | Reconciliation checkpoint records                                                                           |
+| `scheduledTransactions`  | Recurring transactions (RRule-based)                                                                        |
+| `settings`               | User preferences (JSON blob)                                                                                |
+| `payees`                 | Payee auto-complete with default category/amount                                                            |
+| `envelopes`              | Budget envelopes                                                                                            |
+| `envelopeCategories`     | Maps categories → envelopes                                                                                 |
+| `budgetAllocations`      | Monthly assigned amounts per envelope                                                                       |
+| `budgetTransfers`        | Transfers between envelopes within a month                                                                  |
+| `syncState`              | This device's sync settings, token and cursor (one row)                                                     |
+| `syncTombstones`         | Deleted payee, envelope-link and allocation rows set aside so they don't block a live row's key (SPEC 8.10) |
 
-To add a table: edit `schema.ts`, run `bun run db:migrate`, rebuild `public/db.js` (`bun run vite build --config vite.main.config.ts`), and rebuild `public/services.js` (`bun run vite build --config vite.services.config.ts`). Migrations are forward-only and shared by both platforms; syncable tables carry public IDs, lifecycle timestamps and tombstones.
+To add a table: edit `schema.ts`, run `bun run db:migrate`, rebuild `public/db.js` (`bun run vite build --config vite.main.config.ts`), and rebuild `public/services.js` (`bun run vite build --config vite.services.config.ts`). Migrations are forward-only and shared by both platforms. The 10 synced tables carry a UUID public id, timestamps, a soft-delete flag, an `hlc` clock and a `sync_dirty` flag (`docs/SYNC.md`); `settings` and `syncState` are never synced; a `syncTombstones` row syncs as a deleted row of its own table.
 
 ---
 
@@ -129,7 +136,8 @@ src/
     ScheduledTransactions/  Scheduled payments + calendar
     Reconcile/      Bank reconciliation workflow
     Forecast/       Balance projection
-    Settings/       Preferences, backup/restore (Electron), portable import/export
+    Settings/       Preferences, backup/restore (Electron), portable import/export,
+                    sync (Settings/sync/)
   components/
     header.tsx      App header, navigation sheet, phone page chrome
     page-chrome.tsx Phone header title/back/action slots
@@ -155,7 +163,23 @@ src/
 | `/reports`       | Financial reports        |
 | `/settings`      | Settings                 |
 
-`HashRouter` — required for `file://` in production builds. Layout adapts by width (phone < 768px); see `docs/WEB_ROUTE_MAP.md`.
+`HashRouter` — required for `file://` in Electron builds. Routes are the same
+everywhere; only their layout changes by width:
+
+- **Below 768px (phone):** hamburger navigation, no bottom tabs. The header
+  carries the page title, a back arrow on detail routes and the primary
+  action. The menu lists every route and shows the app version.
+- **768px and up:** top navigation and the Settings menu; About is a dialog.
+- **Lists** (accounts, transactions, reconcile, forecast, scheduled,
+  categories, payees, envelopes) render as cards. Tapping one opens read-only
+  details; edit, record, skip and delete are explicit actions.
+- **Forms, details and confirmations** use `ResponsiveOverlay` (a bottom
+  drawer on phones, a dialog from 768px) or the shared `ConfirmDialog` for
+  deletes. The navigation `Sheet`, popovers and menus are the exceptions.
+- **Reports** wraps its controls, and every chart has a text "Show values"
+  list.
+- **Web only:** QIF import and backup/restore are hidden (no file-picker
+  adapter); portable import/export and sync are in Settings.
 
 ---
 
@@ -190,6 +214,8 @@ Tailwind v4 — all config in `src/index.css`, no `tailwind.config.ts`.
 | `bun run build`           | Renderer + DB + services bundles, then electron-builder            |
 | `bun run db:migrate`      | `drizzle-kit generate` — SQL migration from schema diff            |
 | `bun run export:portable` | Export an Electron DB as a Portable Data Package (device testing)  |
+| `bun run sync:add-user`   | Add a sync user and print an invite (production; see `SYNC.md`)    |
+| `bun run sync:invite`     | Print another invite for a sync user                               |
 
 Vite builds:
 
@@ -208,14 +234,16 @@ deploys the web artifact to Cloudflare Pages. Electron is no longer released.
 
 ## Testing
 
-- **Vitest** (`bun run test`): ~590 tests — integration (legacy IPC handlers,
-  Electron shared-services handlers, migrations, portable data) and unit
-  (services, browser API/runtime, components, pure functions).
-- **Playwright** (`bun run test:e2e`, Chromium): ~118 specs against the built
-  web app at phone/tablet/desktop widths (`e2e/`). WebKit is not run in CI;
-  Safari/iOS are verified by hand (`docs/PHASE4_MANUAL_CHECKLIST.md`).
-- CI (`web-platform.yml`): lint, types, unit, e2e on PRs and `main`; the same
-  suite gates the production deploy on tags.
+- **Vitest** (`bun run test`): about 1,160 tests — integration (legacy IPC
+  handlers, Electron shared-services handlers, migrations, portable data),
+  unit (services, sync engine, browser API and runtime, components), the
+  sync contract fixtures and the sync server handler.
+- **Playwright** (`bun run test:e2e`, Chromium): about 140 tests against the
+  built web app at phone, tablet and desktop widths (`e2e/`), including sync
+  against the real Worker on celld. WebKit is not run in CI; Safari and iOS
+  are checked by hand (`docs/MANUAL_CHECKS.md`).
+- CI (`web-platform.yml`): lint, types, unit and e2e on PRs and on pushes to
+  `main`. A `v*` tag deploys only after that run passed for the tagged commit.
 
 ```
 src/tests/

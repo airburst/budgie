@@ -1,7 +1,7 @@
 # sync-server
 
 Budgie's sync server: one Cloudflare Worker, one D1 database, one R2 bucket
-(EU jurisdiction). Design: `.ai-plans/sync-engine.md`.
+(EU jurisdiction). Overview: `docs/SYNC.md`; protocol: `contract/SPEC.md`.
 
 ## Layout
 
@@ -64,8 +64,8 @@ per statement and is unit-tested against the output shapes read from wrangler
 does not rely on that being atomic (a half-done `add-user` is repaired with
 `new-invite`; every other operation changes data with one statement).
 
-**The remote path (`--remote`) is unverified until the staging deploy**: it has
-only been checked against wrangler's source, never run.
+The remote path (`--remote`) has been used on staging and production since
+2026-12-04.
 
 - default (`--local`): wrangler's local D1 in `.wrangler/state`. Create the
   schema first with

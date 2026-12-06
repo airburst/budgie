@@ -26,14 +26,23 @@ Not scheduled. Pick items up deliberately; each needs its own change.
 
 ## Quality
 
-- Known gaps in `docs/PHASE4_MANUAL_CHECKLIST.md` (offline route pass, quota,
+- Known gaps in `docs/MANUAL_CHECKS.md` (offline route pass, quota,
   performance baseline, Android/Firefox, accessibility pass).
 - WebKit automation cannot run in CI here; Safari behaviour is verified by hand.
 - Desktop-only IPC handlers are not covered by the web e2e suite; the
   integration suite drives them (`src/tests/integration/shared-services.test.ts`).
 
-## Future (unauthorised)
+## Sync
 
-- Hosted sync: plan in `.ai-plans/sync-engine.md` (Cloudflare Worker + D1,
-  row-level HLC). Built and released on the web; BudgieMac go-live is S-080
-  in `../budgie-mac/docs/STORIES.md`.
+- An unsealed server snapshot has not been checked end to end yet.
+  Production holds data since 2026-12-06, so after the next 03:00 UTC run:
+  `bun run list-snapshots <user> --remote`, `get-snapshot`, import the file
+  into a disposable profile, and check "Last server backup" in Settings.
+- The error text for D1's daily limit is unverified; check it the first time
+  it happens.
+- The reconciled-total sum is duplicated in two places.
+- Payee name collisions on the Mac (`@Attribute(.unique)`) are not reviewed.
+- Before giving sync to users 2 and 3, run it on our own devices for a few
+  weeks.
+- GitGuardian incident 40893200 (a fake token in `e2e/helpers/sync-mock.ts`)
+  is a false positive to mark in the dashboard.

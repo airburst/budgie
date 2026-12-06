@@ -1,6 +1,6 @@
 # Budgie
 
-Personal finance app for the web (offline-first PWA at https://budget.fairhursts.net). The supported apps are the web PWA and BudgieMac (a separate native Mac app). The Electron desktop app is frozen: no new features, no releases and no sync. React 19 + TypeScript + Tailwind v4 + SQLite (better-sqlite3 + Drizzle ORM on desktop, SQLite WASM on the web). One codebase, local-first: your data stays on your device unless you turn on the optional sync (off by default, web only).
+Personal finance app for the web (offline-first PWA at https://budget.fairhursts.net). The supported apps are the web PWA and BudgieMac (a separate native Mac app). The Electron desktop app is frozen: no new features, no releases and no sync. React 19 + TypeScript + Tailwind v4 + SQLite (better-sqlite3 + Drizzle ORM on desktop, SQLite WASM on the web). One codebase, local-first: your data stays on your device unless you turn on the optional sync (off by default, in the web app and BudgieMac; see `docs/SYNC.md`).
 
 ## Features
 
@@ -14,7 +14,8 @@ Personal finance app for the web (offline-first PWA at https://budget.fairhursts
 - **Forecasting** — projected account balance based on scheduled transactions
 - **QIF import** (desktop) — import transactions from QIF files
 - **Backups** (desktop) — automatic on quit, manual create/restore, 30-day retention
-- **Portable data** — export/import between desktop and web
+- **Portable data** — export/import between the apps
+- **Sync** (optional) — keeps the web app and BudgieMac the same through Budgie's sync server
 - **Mobile-first web app** — installable PWA, works offline
 - **Dark mode** — system-preference aware, instant paint
 
@@ -54,8 +55,9 @@ the full release, rollback and rehearsal procedures.
 - To preview any branch, run the **Web Deploy** workflow manually and pick the
   branch (optional `alias` and `project` inputs). There is no automatic
   deployment on push, pull request or merge.
-- Pushing a `v*` tag (which must be on `main`) runs lint, types, unit and e2e
-  checks and then deploys production using the `main` Pages branch. The
+- Pushing a `v*` tag (which must be on `main`) waits for the lint, types,
+  unit and e2e checks that the push to `main` ran on that commit, then deploys
+  production using the `main` Pages branch. The
   Electron Release workflow no longer runs on tags (manual dispatch only).
 - Each deployment downloads the verified artifact from its workflow run;
   artifacts are retained for 30 days.
@@ -101,8 +103,9 @@ xattr -d com.apple.quarantine /Applications/Budgie.app
 ## Docs
 
 - [Architecture](docs/ARCHITECTURE.md)
+- [Sync](docs/SYNC.md)
 - [Features](docs/FEATURES.md)
 - [Release runbook](docs/RELEASE_RUNBOOK.md)
-- [Manual checklist](docs/PHASE4_MANUAL_CHECKLIST.md)
+- [Manual checks](docs/MANUAL_CHECKS.md)
 - [Backlog and open decisions](docs/BACKLOG.md)
-- [Route map](docs/WEB_ROUTE_MAP.md)
+- [Sync server](sync-server/README.md)

@@ -1,19 +1,34 @@
 # Budgie Features
 
-Budgie runs as an Electron desktop app and as an installable, offline-first web
-app (PWA) with a mobile-first interface. Features are the same on both unless
-marked.
+Budgie is an installable, offline-first web app (PWA) with a mobile-first
+interface, and has a companion native Mac app, BudgieMac (`../budgie-mac`).
+The Electron desktop app is frozen; its features are marked "desktop" below.
 
 ## Platforms
 
-- **Desktop (Electron):** SQLite file in your data folder, automatic backups,
-  QIF import, auto-update notifications.
-- **Web / PWA:** data lives in the browser (OPFS) on that device only; works
-  offline once loaded. Clearing site data deletes it, so export regularly.
+- **Web / PWA:** data lives in the browser (OPFS) on that device; works
+  offline once loaded. Clearing site data deletes it, so sync or export
+  regularly.
 - **Phone, tablet and desktop layouts:** cards, drawers and a header that carries
   the title, back arrow and primary action on phones.
-- **Portable data:** Settings → Export/Import moves your data between desktop and
-  browser (import replaces the device's data).
+- **Portable data:** Settings → Export/Import moves your data between apps
+  (import replaces the device's data).
+- **Desktop (Electron, frozen):** SQLite file in your data folder, automatic
+  backups, QIF import.
+
+## Sync
+
+Optional, off by default (see `docs/SYNC.md`):
+
+- Keeps the web app and BudgieMac the same through Budgie's sync server
+  (Cloudflare, EU), syncing by itself and with "Sync now".
+- A consent screen first: what is uploaded, where, and that it is not
+  end-to-end encrypted.
+- Start uploads your budget from one app; others Join with a short code from
+  Add a Device.
+- Settings > Sync shows the status, items waiting, the last server backup and
+  your devices, and can remove a device, sign out or delete your cloud data.
+- The server keeps a daily backup for 30 days.
 
 ## Accounts
 

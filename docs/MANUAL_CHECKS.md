@@ -1,32 +1,14 @@
-# Phase 4 Manual Checklist
+# Manual checks
 
-Complete these checks on the deployed preview or production origin using a
-fresh disposable browser profile. Do not use a real financial database.
-
-## Status: 1.0 released (2026-10-18)
-
-Budgie 1.0.1 is live at https://budget.fairhursts.net and on GitHub Releases.
-Mark reported (2026-10-18) that the production web app was tested and all good.
-Device model, OS/browser versions and per-check detail were not recorded, so
-treat the table below as sign-off, not a measurement log.
+Checks that automation doesn't cover (WebKit doesn't run in CI). Use the
+deployed preview or production origin and a fresh disposable browser profile;
+never a real financial database. Budgie 1.0 was signed off on real devices on
+2026-10-18 (see git history for the record).
 
 Persistence across visits does not establish browser eviction protection.
 Budgie never claims it.
 
-## Verified
-
-| Check                                                                                                                             | Result                         |
-| --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
-| Local Chrome and Safari PWA persistence, installation, offline, private browsing                                                  | Passed (Mark, 2026-10-16/17)   |
-| iPhone: published app renders, account creation, revisit persistence, offline                                                     | Passed (2026-10-16)            |
-| Safari restart and installed-PWA persistence; short offline run                                                                   | Passed (2026-10-17)            |
-| Device UX across iPhone/iPad/Electron (Phase 5)                                                                                   | Passed                         |
-| Deploy, upgrade (A→B) and dashboard rollback on a throwaway Pages project: headers, offline, update prompt, same URL, data intact | Passed (2026-10-18)            |
-| Production headers, caching, manifest, icons, http→https                                                                          | Verified by probe (2026-10-18) |
-| Production web app on real devices                                                                                                | Passed (Mark, 2026-10-18)      |
-| Electron 1.0 build against a copy of a real database                                                                              | Verified (Mark, 2026-10-18)    |
-
-## Known gaps (not blocking 1.0)
+## Known gaps
 
 - Exhaustive offline route pass (every route, every lazy chunk) on a phone.
 - Storage pressure and quota behaviour (simulate denial or exhaustion in a
@@ -36,8 +18,6 @@ Budgie never claims it.
 - Android Chrome, physical, and Firefox coverage.
 - Phase 5 accessibility bar not formally run: 200% text zoom, WCAG contrast and
   screen-reader pass, breakpoint matrix at -1/at/+1px.
-- Desktop auto-update does not reach installed apps while the repository is
-  private (see `docs/BACKLOG.md`).
 
 Move items out of this list, with dates and device details, as they are done.
 
@@ -65,6 +45,10 @@ Use a fresh disposable browser profile; never a real financial database.
   clipped or overlapping, usable touch targets, visible focus, nothing depends
   on hover or gestures.
 - **Deploy, upgrade and rollback.** See `docs/RELEASE_RUNBOOK.md` (rehearsal).
+- **Sync on iPhone.** Add Budgie to the Home Screen before connecting: a Home
+  Screen app has its own storage, so it is a different device from a Safari
+  tab. Join with a code from Add a Device, make an edit on each side and sync
+  both. Success: each edit shows on the other device after one sync.
 - **Performance baseline.** Measure startup/migrations, bulk import, reporting
   queries and a large transaction dataset; record browser, OS, device, dataset
   size and any interaction delay.
