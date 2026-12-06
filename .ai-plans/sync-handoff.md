@@ -18,9 +18,9 @@
 - Staging server: Worker `budgie-sync-staging`, D1 and R2 in the EU, snapshot
   cron `0 3 * * *`, `ALLOWED_ORIGIN` `https://budget.fairhursts.net`. Deployed
   from `3582061` (free-plan changes below, 200-row pull pages). User
-  `staging-test` holds **real data** (1,545 live rows, no deleted rows) with
-  **two active devices** ("Iphone" Started, the Mac joined) from the v1.1.7
-  test; no invite codes are unused.
+  `staging-test` is **empty** (checked 2026-12-06: no rows, data epoch 6) and
+  every device is revoked (the last on 2026-12-04, 16:33 UTC). One device code
+  from that day is unused but expired.
 - **Production** was created on 2026-12-04 and deployed from `8d3ed86`:
   `https://budgie-sync.mark-fairhurst.workers.dev`, D1 `budgie-sync` and R2
   `budgie-sync-snapshots`, both EU, cron `0 3 * * *`. Checked: health 200,
@@ -80,7 +80,9 @@ export matched the server row for row):
 | pull page, 500 rows   | 4 to 10 ms; first page 12 ms     |
 | enrol, devices, other | 0 to 5 ms                        |
 
-**Still to check:** the first unsealed snapshot (03:00 UTC on 2026-12-05):
+**Still to check:** an unsealed snapshot. None exists yet: the nightly job skips
+users with no rows, and `staging-test` has been empty since 2026-12-04. Once a
+staging user holds data again, after the next 03:00 UTC run:
 `bun run list-snapshots staging-test --remote --env staging`, then
 `get-snapshot` and import the file, and "Last server backup" in Settings.
 
@@ -159,15 +161,16 @@ BudgieMac working notes (its `CLAUDE.md` has the full list):
 Needs the user at each marked step; don't do production steps or releases
 without their go-ahead, and never print tokens or codes.
 
-1. **User:** `cd ~/dev/budgie-mac && tools/make-signing-identity.sh` once
-   ("BudgieMac Local Signing" in the login keychain).
+1. Done 2026-12-06: "BudgieMac Local Signing" is in the login keychain.
+   `build.sh` signs with it, and the signature requirement names the
+   certificate, not the build, so each build reads the same Keychain item.
 2. **Recommended rehearsal on staging** (store in /tmp, never the real
    budget). **User** makes an invite:
    `bun run new-invite staging-test --remote --env staging` (or a fresh
    user). Then build with
    `SYNC_SERVER_URL=https://budgie-sync-staging.mark-fairhurst.workers.dev`,
-   Start or Join, and check an edit each way against the phone. Note
-   `staging-test` already holds real data with two devices.
+   Start or Join, and check an edit each way against the phone. `staging-test` is
+   empty, so the Mac can Start; the snapshot check above can follow.
 3. **Go live:**
    - **User** backs up in BudgieMac.
    - Build and install with
@@ -185,7 +188,7 @@ without their go-ahead, and never print tokens or codes.
 
 Also pending:
 
-- The first unsealed staging snapshot (see "Still to check" above).
+- An unsealed staging snapshot (see "Still to check" above; needs data first).
 - After M10, the user asked for an explanation of how builds are signed, how
   users are kept apart on the server, and how a device identity is created.
 
